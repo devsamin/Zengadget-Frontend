@@ -11,7 +11,7 @@ const parents: CategorySeed[] = [
   ["smartwatches", "Smartwatches", "Watch", img("apple-watch"), "Smartwatches and fitness bands to track every day."],
   ["power-banks", "Power Banks", "BatteryCharging", render("powerbank-black"), "Fast-charging power for phones, tablets and laptops."],
   ["chargers", "Chargers & Adapters", "Plug", render("gan-charger"), "GaN wall chargers, wireless pads and durable cables."],
-  ["speakers", "Speakers", "Speaker", img("jbl-flip"), "Portable, party and bookshelf speakers."],
+  ["speakers", "Speakers", "Speaker", img("jbl-pulse"), "Portable, party and bookshelf speakers."],
   ["computer", "Computer Accessories", "Keyboard", img("keychron"), "Keyboards, mice, webcams and desk upgrades."],
   ["smart-home", "Smart Home Gadgets", "House", img("google-home"), "Smart speakers, lighting, plugs and connectivity."],
   ["cameras", "Cameras & Accessories", "Camera", img("canon"), "DSLR, mirrorless, instant cameras, drones and creator gear."],

@@ -197,7 +197,7 @@ function MegaMenu() {
               ))}
             </div>
           ) : current ? (
-            <div className="container-page grid grid-cols-[1fr_22rem] gap-10 py-7">
+            <div className="container-page grid grid-cols-[1fr_17rem] items-start gap-10 py-7">
               <div>
                 <p className="text-xs font-semibold text-muted-foreground">{current.description}</p>
                 <div className="mt-4 grid grid-cols-3 gap-3">
@@ -216,8 +216,8 @@ function MegaMenu() {
                   Shop all {current.name}
                 </Link>
               </div>
-              <Link href={`/categories/${current.slug}`} onClick={close} className="relative block h-44 overflow-hidden rounded-2xl border">
-                <ProductImage src={current.image} alt={current.name} sizes="22rem" />
+              <Link href={`/categories/${current.slug}`} onClick={close} className="relative block aspect-square overflow-hidden rounded-2xl border bg-[#eeefec]">
+                <ProductImage src={current.image} alt={current.name} sizes="17rem" className="object-contain" />
               </Link>
             </div>
           ) : null}

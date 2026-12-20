@@ -10,7 +10,7 @@ import type { Banner, BannerTheme } from "@/types";
 const themes: Record<BannerTheme, { box: string; eyebrow: string; sub: string; cta: string }> = {
   dark: { box: "bg-ink text-white", eyebrow: "bg-white/10 text-brand", sub: "text-white/70", cta: "bg-brand text-ink hover:bg-brand-hover" },
   lime: { box: "bg-brand text-ink", eyebrow: "bg-ink text-brand", sub: "text-ink/75", cta: "bg-ink text-white hover:bg-ink/85" },
-  light: { box: "bg-[#eef0ec] text-ink", eyebrow: "bg-white text-brand-ink", sub: "text-ink/65", cta: "bg-ink text-white hover:bg-ink/85" },
+  light: { box: "bg-[#eeefec] text-ink", eyebrow: "bg-white text-brand-ink", sub: "text-ink/65", cta: "bg-ink text-white hover:bg-ink/85" },
 };
 
 export function HeroBanner({ banners }: { banners: Banner[] }) {
@@ -28,7 +28,8 @@ export function HeroBanner({ banners }: { banners: Banner[] }) {
 
   if (!total) return null;
   const banner = banners[current];
-  const theme = themes[banner.theme];
+  // Every hero slide shares one background, whatever theme the banner was saved with.
+  const theme = themes.light;
   const control = "grid size-9 cursor-pointer place-items-center rounded-full bg-white/90 text-ink shadow-card transition hover:bg-white";
 
   return (
@@ -48,8 +49,11 @@ export function HeroBanner({ banners }: { banners: Banner[] }) {
             {banner.ctaLabel} <ArrowRight className="size-4" />
           </Link>
         </div>
-        <div className="relative order-1 m-3 min-h-56 overflow-hidden rounded-2xl md:order-2 md:m-4">
-          <ProductImage src={banner.image} alt="" sizes="(max-width: 768px) 100vw, 640px" priority={current === 0} />
+        {/* Square frame plus contain: the whole product stays visible. Bottom padding keeps it clear of the slide controls. */}
+        <div className="order-1 flex items-center justify-center px-4 pt-4 md:order-2 md:px-6 md:pt-6 md:pb-20">
+          <div className="relative aspect-square w-full max-w-[22rem] overflow-hidden rounded-2xl md:max-w-[25rem]">
+            <ProductImage src={banner.image} alt="" sizes="(max-width: 768px) 352px, 400px" priority={current === 0} className="object-contain" />
+          </div>
         </div>
       </div>
 

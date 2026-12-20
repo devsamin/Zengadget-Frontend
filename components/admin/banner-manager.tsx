@@ -44,20 +44,22 @@ function BannerDialog({ banner, onClose }: { banner: Draft; onClose: () => void 
         <Field label="Button text">{(p) => <Input {...p} required value={draft.ctaLabel} onChange={(e) => set({ ctaLabel: e.target.value })} />}</Field>
         <Field label="Button link">{(p) => <Input {...p} required value={draft.href} onChange={(e) => set({ href: e.target.value })} placeholder="/categories/audio" />}</Field>
       </div>
-      <Field label="Colour theme">
-        {(p) => (
-          <SelectBox
-            {...p}
-            value={draft.theme}
-            onChange={(v) => set({ theme: v as BannerTheme })}
-            options={[
-              { value: "dark", label: "Charcoal" },
-              { value: "lime", label: "Lime" },
-              { value: "light", label: "Light grey" },
-            ]}
-          />
-        )}
-      </Field>
+      {draft.placement !== "hero" && (
+        <Field label="Colour theme">
+          {(p) => (
+            <SelectBox
+              {...p}
+              value={draft.theme}
+              onChange={(v) => set({ theme: v as BannerTheme })}
+              options={[
+                { value: "dark", label: "Charcoal" },
+                { value: "lime", label: "Lime" },
+                { value: "light", label: "Light grey" },
+              ]}
+            />
+          )}
+        </Field>
+      )}
       <ImageUploader label="Image" max={1} images={draft.image ? [draft.image] : []} onChange={(images) => set({ image: images[0] ?? "" })} />
       <Toggle label="Show on storefront" checked={draft.active} onChange={(active) => set({ active })} />
     </FormDialog>
