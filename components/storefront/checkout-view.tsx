@@ -1,0 +1,216 @@
+"use client";
+
+import { Banknote, CreditCard, Info, Lock, ShoppingBag, Smartphone } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Field } from "@/components/shared/field";
+import { ProductImage } from "@/components/shared/product-image";
+import { EmptyState, PageSkeleton } from "@/components/shared/states";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { CITIES, DEMO_NOTICE, PAYMENT_LABELS } from "@/constants";
+import { useCart, useCurrentCustomer, useDb, useHydrated } from "@/hooks/use-store";
+import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { type Errors, focusFirstError, isBdPhone, isEmail, normalisePhone } from "@/lib/validate";
+import { orderService } from "@/services/order-service";
+import type { Customer, DeliveryArea, PaymentMethod, ShippingInfo } from "@/types";
+import { CouponForm } from "./coupon-form";
+import { PageHeading } from "./listing-views";
+import { TotalRows } from "./order-parts";
+
+const ICONS = { cod: Banknote, bkash: Smartphone, nagad: Smartphone, card: CreditCard };
+
+function CheckoutForm({ customer }: { customer: Customer | null }) {
+  const router = useRouter();
+  const { settings } = useDb();
+  const [form, setForm] = useState<ShippingInfo>({
+    name: customer?.name ?? "",
+    phone: customer?.phone ?? "",
+    email: customer?.email ?? "",
+    address: customer?.address ?? "",
+    city: customer?.city ?? "Dhaka",
+    area: !customer || customer.city === "Dhaka" ? "inside" : "outside",
+    note: "",
+  });
+  const enabled = (Object.keys(PAYMENT_LABELS) as PaymentMethod[]).filter((m) => settings.payments[m]);
+  const [chosen, setChosen] = useState<PaymentMethod>("cod");
+  const method = enabled.includes(chosen) ? chosen : enabled[0];
+  const [agreed, setAgreed] = useState(false);
+  const [errors, setErrors] = useState<Errors<ShippingInfo> & { terms?: string }>({});
+  const [busy, setBusy] = useState(false);
+  const cart = useCart(form.area);
+
+  const set = <K extends keyof ShippingInfo>(key: K, value: ShippingInfo[K]) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const next: typeof errors = {};
+    if (form.name.trim().length < 3) next.name = "Enter your full name.";
+    if (!isBdPhone(form.phone)) next.phone = "Enter a valid Bangladeshi mobile number, e.g. 01712345678.";
+    if (form.email && !isEmail(form.email)) next.email = "That email address does not look right.";
+    if (form.address.trim().length < 10) next.address = "Include house, road and area so the courier can find you.";
+    if (!agreed) next.terms = "Please accept the terms to continue.";
+    setErrors(next);
+    if (Object.keys(next).length) return focusFirstError(event.target as HTMLFormElement);
+    if (!method) return void toast.error("No payment method is available. Please contact the store.");
+
+    setBusy(true);
+    try {
+      const order = await orderService.place({ ...form, phone: normalisePhone(form.phone), name: form.name.trim(), email: form.email.trim().toLowerCase() }, method);
+      toast.success(`Demo order ${order.id} placed`);
+      router.push(`/order-confirmation/${order.id}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not place the order.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-[1fr_24rem]">
+      <div className="space-y-6">
+        <section className="rounded-2xl border p-5">
+          <h2 className="font-extrabold">1. Delivery details</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field label="Full name" error={errors.name}>
+              {(p) => <Input {...p} autoComplete="name" value={form.name} onChange={(e) => set("name", e.target.value)} />}
+            </Field>
+            <Field label="Mobile number" error={errors.phone}>
+              {(p) => <Input {...p} type="tel" autoComplete="tel" placeholder="01XXXXXXXXX" value={form.phone} onChange={(e) => set("phone", e.target.value)} />}
+            </Field>
+            <Field label="Email (optional)" error={errors.email} className="sm:col-span-2">
+              {(p) => <Input {...p} type="email" autoComplete="email" value={form.email} onChange={(e) => set("email", e.target.value)} />}
+            </Field>
+            <Field label="Street address" error={errors.address} className="sm:col-span-2">
+              {(p) => <Textarea {...p} autoComplete="street-address" rows={2} value={form.address} onChange={(e) => set("address", e.target.value)} />}
+            </Field>
+            <Field label="City / District">
+              {(p) => (
+                <Select
+                  value={form.city}
+                  onValueChange={(city) => setForm((f) => ({ ...f, city, area: city === "Dhaka" ? "inside" : "outside" }))}
+                >
+                  <SelectTrigger {...p} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CITIES.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+            <Field label="Delivery area">
+              {(p) => (
+                <Select value={form.area} onValueChange={(v) => set("area", v as DeliveryArea)}>
+                  <SelectTrigger {...p} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="inside">Inside Dhaka · {money(settings.delivery.inside)}</SelectItem>
+                    <SelectItem value="outside">Outside Dhaka · {money(settings.delivery.outside)}</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            </Field>
+            <Field label="Order note (optional)" className="sm:col-span-2">
+              {(p) => <Input {...p} value={form.note} onChange={(e) => set("note", e.target.value)} placeholder="Landmark or preferred delivery time" />}
+            </Field>
+          </div>
+        </section>
+
+        <fieldset className="rounded-2xl border p-5">
+          <legend className="sr-only">Payment method</legend>
+          <h2 className="font-extrabold">2. Payment method</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {enabled.map((m) => {
+              const Icon = ICONS[m];
+              return (
+                <label key={m} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border-2 p-4 has-focus-visible:ring-3 has-focus-visible:ring-ring/40", method === m ? "border-ink bg-muted" : "border-border")}>
+                  <input type="radio" name="payment" checked={method === m} onChange={() => setChosen(m)} className="size-4 accent-ink" />
+                  <Icon className="size-5 text-brand-ink" />
+                  <span className="text-sm font-semibold">{PAYMENT_LABELS[m]}</span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="mt-3 flex gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+            <Info className="size-4 shrink-0" />
+            Demo only: no payment is taken for any method, and we never ask for card or wallet credentials.
+          </p>
+        </fieldset>
+      </div>
+
+      <aside className="space-y-4 self-start rounded-2xl border p-5 lg:sticky lg:top-44">
+        <h2 className="font-extrabold">Your order</h2>
+        <ul className="max-h-64 divide-y overflow-y-auto">
+          {cart.lines.map((l) => (
+            <li key={l.key} className="flex items-center gap-3 py-2.5">
+              <span className="relative size-12 shrink-0 overflow-hidden rounded-lg border">
+                <ProductImage src={l.product.images[0]} alt="" sizes="48px" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{l.product.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  {l.variantName && `${l.variantName} · `}Qty {l.qty}
+                </span>
+              </span>
+              <span className="text-sm font-bold tabular-nums">{money(l.unitPrice * l.qty)}</span>
+            </li>
+          ))}
+        </ul>
+        <CouponForm subtotal={cart.subtotal} applied={cart.couponCode} result={cart.couponResult} />
+        <TotalRows subtotal={cart.subtotal} discount={cart.discount} delivery={cart.delivery} total={cart.total} />
+        <div>
+          <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+            <Checkbox
+              checked={agreed}
+              aria-invalid={Boolean(errors.terms)}
+              onCheckedChange={(v) => {
+                setAgreed(v === true);
+                setErrors((e) => ({ ...e, terms: undefined }));
+              }}
+            />
+            <span>I agree to the terms, return policy and understand this is a demo order.</span>
+          </label>
+          {errors.terms && <p className="mt-1 text-xs font-medium text-destructive">{errors.terms}</p>}
+        </div>
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
+          <Lock /> {busy ? "Placing order…" : `Place demo order · ${money(cart.total)}`}
+        </Button>
+        <p className="text-[11px] text-muted-foreground">{DEMO_NOTICE}</p>
+      </aside>
+    </form>
+  );
+}
+
+export function CheckoutView() {
+  const hydrated = useHydrated();
+  const customer = useCurrentCustomer();
+  const { lines } = useCart();
+  // Keeps the form on screen while the cart empties during redirect after ordering.
+  const [started, setStarted] = useState(false);
+  if (!hydrated) return <PageSkeleton />;
+  if (lines.length && !started) setStarted(true);
+
+  return (
+    <div className="container-page py-6">
+      <PageHeading title="Checkout" description={customer ? `Signed in as ${customer.name}.` : "No account needed."} />
+      {lines.length || started ? (
+        <CheckoutForm key={customer?.id ?? "guest"} customer={customer} />
+      ) : (
+        <EmptyState icon={ShoppingBag} title="Nothing to check out" description="Your cart is empty." action={{ label: "Browse products", href: "/products" }} />
+      )}
+    </div>
+  );
+}

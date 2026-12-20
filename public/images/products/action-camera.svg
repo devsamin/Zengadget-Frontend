@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+<defs>
+<radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef0f2"/></radialGradient>
+<linearGradient id="dark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a5056"/><stop offset=".45" stop-color="#24282c"/><stop offset="1" stop-color="#101214"/></linearGradient>
+<linearGradient id="light" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e9ebee"/><stop offset="1" stop-color="#c5cad0"/></linearGradient>
+<linearGradient id="lime" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7e85a"/><stop offset="1" stop-color="#9bae14"/></linearGradient>
+<filter id="blur" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="16"/></filter>
+</defs>
+<rect width="800" height="800" fill="url(#bg)"/>
+<ellipse cx="400" cy="630" rx="250" ry="22" fill="#000" opacity=".18" filter="url(#blur)"/><rect x="150" y="230" width="500" height="380" rx="56" fill="url(#dark)" /><rect x="215" y="190" width="120" height="50" rx="14" fill="#3a4045" /><circle cx="500" cy="420" r="128" fill="#0a0c0e" stroke="#5a626a" stroke-width="10"/><circle cx="500" cy="420" r="80" fill="#14222e"/><circle cx="500" cy="420" r="40" fill="#05080c"/><circle cx="466" cy="388" r="18" fill="#fff" opacity=".55"/><rect x="188" y="285" width="140" height="110" rx="16" fill="#06080a" /><text x="258" y="352" font-family="Helvetica,Arial,sans-serif" font-size="36" font-weight="800" fill="#BACE27" text-anchor="middle" >4K60</text><text x="258" y="535" font-family="Helvetica,Arial,sans-serif" font-size="22" font-weight="800" fill="#fff" text-anchor="middle" letter-spacing="4">ZENGADGET</text>
+</svg>
