@@ -9,13 +9,13 @@ import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { setCartDrawer, useCartDrawer } from "@/hooks/use-cart-drawer";
-import { useCart } from "@/hooks/use-store";
+import { useCart, useCartMutations } from "@/hooks/queries/use-cart";
 import { money } from "@/lib/format";
-import { cartService } from "@/services/session-service";
 
 export function CartDrawer() {
   const open = useCartDrawer();
   const { lines, subtotal, itemCount, untilFreeDelivery } = useCart();
+  const { setQty, remove } = useCartMutations();
   const close = () => setCartDrawer(false);
 
   return (
@@ -52,14 +52,14 @@ export function CartDrawer() {
                           size="sm"
                           value={line.qty}
                           max={line.available}
-                          onChange={(q) => cartService.setQty(line.productId, line.variantId, q)}
+                          onChange={(q) => setQty.mutate({ itemId: line.id, qty: q })}
                         />
                         <span className="text-sm font-bold tabular-nums">{money(line.unitPrice * line.qty)}</span>
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => cartService.remove(line.productId, line.variantId)}
+                      onClick={() => remove.mutate({ itemId: line.id })}
                       className="self-start p-1 text-muted-foreground transition hover:text-destructive"
                       aria-label={`Remove ${line.product.name}`}
                     >

@@ -3,11 +3,11 @@
 import { ChevronLeft, ChevronRight, Phone } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useDb } from "@/hooks/use-store";
+import { usePublicSettings } from "@/hooks/queries/use-storefront";
 
 export function AnnouncementBar() {
-  const { content, settings } = useDb();
-  const messages = content.announcement.messages.filter(Boolean);
+  const { data } = usePublicSettings();
+  const messages = data?.announcement.messages.filter(Boolean) ?? [];
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
@@ -16,7 +16,8 @@ export function AnnouncementBar() {
     return () => window.clearInterval(id);
   }, [messages.length]);
 
-  if (!content.announcement.active || !messages.length) return null;
+  if (!data?.announcement.active || !messages.length) return null;
+  const { settings } = data;
   const current = ((index % messages.length) + messages.length) % messages.length;
 
   return (

@@ -9,12 +9,23 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PAGE_SIZE, SORT_OPTIONS } from "@/constants";
-import { useDb, useHydrated, useStoreProducts } from "@/hooks/use-store";
-import { categoryFamily, emptyQuery, queryProducts } from "@/lib/catalog";
+import { useBrands, useCategories, useProducts } from "@/hooks/queries/use-catalog";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { money } from "@/lib/format";
 import type { ProductQuery, SortKey } from "@/types";
 import { FilterPanel } from "./filter-panel";
 import { ProductGrid } from "./product-grid";
+
+const emptyQuery: ProductQuery = {
+  search: "",
+  categoryIds: [],
+  brandIds: [],
+  minPrice: null,
+  maxPrice: null,
+  inStockOnly: false,
+  onSaleOnly: false,
+  sort: "popular",
+};
 
 export function ProductBrowser({
   scopeCategoryId,
@@ -25,22 +36,35 @@ export function ProductBrowser({
   scopeBrandId?: string;
   initial?: Partial<ProductQuery>;
 }) {
-  const db = useDb();
-  const hydrated = useHydrated();
-  const all = useStoreProducts();
   const [query, setQuery] = useState<ProductQuery>({ ...emptyQuery, ...initial });
   const [page, setPage] = useState(1);
   const [drawer, setDrawer] = useState(false);
 
-  const scoped = useMemo(() => {
-    const family = scopeCategoryId ? new Set(categoryFamily(db.categories, scopeCategoryId)) : null;
-    return all.filter((p) => (!family || family.has(p.categoryId)) && (!scopeBrandId || p.brandId === scopeBrandId));
-  }, [all, db.categories, scopeCategoryId, scopeBrandId]);
+  const debouncedSearch = useDebouncedValue(query.search, 350);
 
-  const results = useMemo(() => queryProducts(scoped, query, db.categories), [scoped, query, db.categories]);
-  const pages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
-  const current = Math.min(page, pages);
-  const visible = results.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const { data: categories = [] } = useCategories();
+  const { data: brands = [] } = useBrands();
+
+  // Category / brand filters: the scoped id (category or brand page) plus any chosen in the panel.
+  const categoryParam = [scopeCategoryId, ...query.categoryIds].filter(Boolean).join(",");
+  const brandParam = [scopeBrandId, ...query.brandIds].filter(Boolean).join(",");
+
+  const { data, isPending, isPlaceholderData, isError } = useProducts({
+    search: debouncedSearch.trim(),
+    category: categoryParam || undefined,
+    brand: brandParam || undefined,
+    minPrice: query.minPrice,
+    maxPrice: query.maxPrice,
+    inStock: query.inStockOnly,
+    onSale: query.onSaleOnly,
+    sort: query.sort,
+    page,
+    pageSize: PAGE_SIZE,
+  });
+
+  const products = data?.products ?? [];
+  const total = data?.count ?? 0;
+  const pages = data?.totalPages ?? 1;
 
   const change = (changes: Partial<ProductQuery>) => {
     setQuery((q) => ({ ...q, ...changes }));
@@ -48,13 +72,27 @@ export function ProductBrowser({
   };
   const clear = () => change({ ...emptyQuery, sort: query.sort });
 
+  // Filter options: within a category page, show that category's subtree; within a brand page, hide brands.
+  const panelCategories = useMemo(() => {
+    if (!scopeCategoryId) return categories;
+    const inScope = new Set<string>();
+    const collect = (id: string) => {
+      inScope.add(id);
+      for (const c of categories) if (c.parentId === id) collect(c.id);
+    };
+    collect(scopeCategoryId);
+    return categories
+      .filter((c) => inScope.has(c.id) && c.id !== scopeCategoryId)
+      .map((c) => (c.parentId === scopeCategoryId ? { ...c, parentId: null } : c));
+  }, [categories, scopeCategoryId]);
+
   const chips: { label: string; remove: () => void }[] = [
     ...query.categoryIds.map((id) => ({
-      label: db.categories.find((c) => c.id === id)?.name ?? "Category",
+      label: categories.find((c) => c.id === id)?.name ?? "Category",
       remove: () => change({ categoryIds: query.categoryIds.filter((x) => x !== id) }),
     })),
     ...query.brandIds.map((id) => ({
-      label: db.brands.find((b) => b.id === id)?.name ?? "Brand",
+      label: brands.find((b) => b.id === id)?.name ?? "Brand",
       remove: () => change({ brandIds: query.brandIds.filter((x) => x !== id) }),
     })),
     ...(query.minPrice !== null || query.maxPrice !== null
@@ -73,9 +111,8 @@ export function ProductBrowser({
     <FilterPanel
       query={query}
       onChange={change}
-      categories={scopeCategoryId ? db.categories.filter((c) => categoryFamily(db.categories, scopeCategoryId).includes(c.id) && c.id !== scopeCategoryId).map((c) => (c.parentId === scopeCategoryId ? { ...c, parentId: null } : c)) : db.categories}
-      brands={scopeBrandId ? [] : db.brands}
-      products={scoped}
+      categories={panelCategories}
+      brands={scopeBrandId ? [] : brands}
     />
   );
 
@@ -124,7 +161,7 @@ export function ProductBrowser({
 
         <div className="my-3 flex flex-wrap items-center gap-2">
           <p className="mr-1 text-sm text-muted-foreground" aria-live="polite">
-            {results.length} {results.length === 1 ? "product" : "products"}
+            {total} {total === 1 ? "product" : "products"}
           </p>
           {chips.map((chip) => (
             <button
@@ -139,10 +176,19 @@ export function ProductBrowser({
           ))}
         </div>
 
-        {visible.length ? (
-          <ProductGrid eager products={visible} className="md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4" />
-        ) : !hydrated ? (
+        {products.length ? (
+          <div className={isPlaceholderData ? "opacity-60 transition-opacity" : undefined}>
+            <ProductGrid eager products={products} className="md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4" />
+          </div>
+        ) : isPending ? (
           <GridSkeleton />
+        ) : isError ? (
+          <EmptyState
+            icon={PackageSearch}
+            title="Couldn't load products"
+            description="Please check your connection and try again."
+            action={{ label: "Retry", onClick: () => change({}) }}
+          />
         ) : (
           <EmptyState
             icon={PackageSearch}
@@ -154,7 +200,7 @@ export function ProductBrowser({
 
         <div className="mt-8">
           <Pagination
-            page={current}
+            page={page}
             pages={pages}
             onChange={(n) => {
               setPage(n);
@@ -176,7 +222,7 @@ export function ProductBrowser({
               Clear
             </Button>
             <Button size="lg" className="flex-1" onClick={() => setDrawer(false)}>
-              Show {results.length}
+              Show {total}
             </Button>
           </SheetFooter>
         </SheetContent>

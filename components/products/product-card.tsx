@@ -5,16 +5,15 @@ import Link from "next/link";
 import { useState } from "react";
 import { Price } from "@/components/shared/price";
 import { ProductImage } from "@/components/shared/product-image";
-import { useSession } from "@/hooks/use-store";
-import { addToCart, toggleWishlist } from "@/lib/shop-actions";
+import { useShopActions } from "@/lib/shop-actions";
 import { cn } from "@/lib/utils";
 import type { ProductView } from "@/types";
 import { QuickView } from "./quick-view";
 
 export function ProductCard({ product, eager }: { product: ProductView; eager?: boolean }) {
-  const { wishlist } = useSession();
+  const { addToCart, toggleWishlist, isWished } = useShopActions();
   const [preview, setPreview] = useState(false);
-  const wished = wishlist.includes(product.id);
+  const wished = isWished(product.id);
   const soldOut = product.stock === 0;
   const href = `/products/${product.slug}`;
   const action =

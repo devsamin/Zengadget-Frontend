@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
 import { SOCIAL_ICONS } from "@/components/shared/social-icons";
 import { DEMO_NOTICE, PAYMENT_LABELS } from "@/constants";
-import { useDb } from "@/hooks/use-store";
+import { usePublicSettings } from "@/hooks/queries/use-storefront";
 import type { PaymentMethod, StoreSettings } from "@/types";
 
 const PAYMENT_LOGOS: Record<Exclude<PaymentMethod, "cod">, { src: string; alt: string; width: number; height: number }[]> = {
@@ -21,7 +21,9 @@ const PAYMENT_LOGOS: Record<Exclude<PaymentMethod, "cod">, { src: string; alt: s
 const BADGE = "flex h-9 min-w-16 items-center justify-center rounded-lg bg-white px-2.5 shadow-sm";
 
 export function Footer() {
-  const { content, settings } = useDb();
+  const { data } = usePublicSettings();
+  if (!data) return null;
+  const { settings, footer } = data;
   const socials = (Object.entries(settings.social) as [keyof StoreSettings["social"], string][]).filter(([, url]) => url);
   const payments = (Object.keys(settings.payments) as PaymentMethod[]).filter((m) => settings.payments[m]);
 
@@ -31,7 +33,7 @@ export function Footer() {
         <div className="sm:col-span-2 lg:col-span-1">
           <Logo light />
           <p className="mt-2 text-[11px] font-semibold tracking-[0.18em] text-white/50 uppercase">{settings.tagline}</p>
-          <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/65">{content.footer.about}</p>
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/65">{footer.about}</p>
           <ul className="mt-5 flex flex-wrap gap-3">
             {socials.map(([name, url]) => {
               const { label, hover, path } = SOCIAL_ICONS[name];
@@ -54,7 +56,7 @@ export function Footer() {
             })}
           </ul>
         </div>
-        {content.footer.columns.map((column) => (
+        {footer.columns.map((column) => (
           <nav key={column.title} aria-label={column.title}>
             <h2 className="text-sm font-bold">{column.title}</h2>
             <ul className="mt-4 space-y-2.5 text-sm">
@@ -92,7 +94,7 @@ export function Footer() {
       <div className="border-t border-white/10">
         <div className="container-page flex flex-col gap-4 py-6 text-xs text-white/55 md:flex-row md:items-center md:justify-between">
           <p>
-            © 2026 {settings.storeName}. {content.footer.copyright}
+            © 2026 {settings.storeName}. {footer.copyright}
           </p>
           <ul className="flex flex-wrap items-center gap-2" aria-label="Accepted payment methods">
             {payments.map((m) =>

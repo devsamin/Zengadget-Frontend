@@ -3,10 +3,10 @@
 import { ArrowUpRight, Search, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useState } from "react";
+import { useId, useState } from "react";
 import { ProductImage } from "@/components/shared/product-image";
-import { useDb, useStoreProducts } from "@/hooks/use-store";
-import { searchScore } from "@/lib/catalog";
+import { useCategories, useProductSuggestions } from "@/hooks/queries/use-catalog";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -14,26 +14,17 @@ const TRENDING = ["Sony headphones", "Power bank", "Smartwatch", "GaN charger", 
 
 export function SearchBar({ className }: { className?: string }) {
   const router = useRouter();
-  const products = useStoreProducts();
-  const { categories } = useDb();
   const [value, setValue] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const listId = useId();
   const term = value.trim();
 
-  const matches = useMemo(
-    () =>
-      term
-        ? products
-            .map((p) => ({ p, score: searchScore(p, term) }))
-            .filter((m) => m.score > 0)
-            .sort((a, b) => b.score - a.score || b.p.sold - a.p.sold)
-            .slice(0, 5)
-            .map((m) => m.p)
-        : [],
-    [products, term],
-  );
+  const debouncedTerm = useDebouncedValue(term, 250);
+  const { data: suggestions = [] } = useProductSuggestions(debouncedTerm);
+  const { data: categories = [] } = useCategories();
+
+  const matches = term ? suggestions : [];
   const categoryMatches = term
     ? categories.filter((c) => c.visible && c.name.toLowerCase().includes(term.toLowerCase())).slice(0, 3)
     : [];
@@ -145,11 +136,10 @@ export function SearchBar({ className }: { className?: string }) {
                   className={cn("flex items-center gap-3 rounded-xl p-2 hover:bg-muted", i === active && "bg-muted")}
                 >
                   <span className="relative size-12 shrink-0 overflow-hidden rounded-lg border">
-                    <ProductImage src={p.images[0]} alt="" sizes="48px" />
+                    <ProductImage src={p.image} alt="" sizes="48px" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{p.name}</span>
-                    <span className="text-xs text-muted-foreground">{p.categoryName}</span>
                   </span>
                   <span className="text-sm font-bold">{money(p.price)}</span>
                 </Link>

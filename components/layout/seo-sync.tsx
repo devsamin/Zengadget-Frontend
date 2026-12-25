@@ -2,24 +2,20 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { seedSettings } from "@/data/content";
-import { useDb, useHydrated } from "@/hooks/use-store";
+import { useStoreSettings } from "@/hooks/queries/use-storefront";
 
-/** Applies admin-edited SEO settings, which only exist in the browser in this demo. */
+/** Applies the store's live SEO settings over the static metadata baked into the layout,
+ * so an owner's changes in admin show without a rebuild. */
 export function SeoSync() {
-  const { settings } = useDb();
-  const hydrated = useHydrated();
+  const { data: settings } = useStoreSettings();
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!settings) return;
     const { seo } = settings;
-    // Only override once the owner has changed something, so per-page titles keep working.
-    if (seo.description !== seedSettings.seo.description) {
-      document.querySelector('meta[name="description"]')?.setAttribute("content", seo.description);
-    }
+    document.querySelector('meta[name="description"]')?.setAttribute("content", seo.description);
     if (pathname === "/") document.title = seo.title;
-  }, [hydrated, settings, pathname]);
+  }, [settings, pathname]);
 
   return null;
 }

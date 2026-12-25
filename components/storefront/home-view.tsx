@@ -2,23 +2,43 @@
 
 import { BadgeCheck, Flame, Headset, PackageCheck, ShieldCheck, Truck } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ProductGrid, ProductRail } from "@/components/products/product-grid";
 import { ProductImage } from "@/components/shared/product-image";
 import { Stars } from "@/components/shared/rating";
 import { SectionHeading } from "@/components/shared/section-heading";
-import { useDb, useStoreProducts } from "@/hooks/use-store";
-import { categoryFamily, isFlashLive } from "@/lib/catalog";
+import { PageSkeleton } from "@/components/shared/states";
+import { useHomePage, useStoreSettings } from "@/hooks/queries/use-storefront";
 import { initials, money } from "@/lib/format";
-import type { HomeSection, ProductView } from "@/types";
+import { mapBrand, mapCategory, mapProduct } from "@/services/api/catalog";
+import type { ApiHeroBanner, ApiHomeReview, ApiHomeSection } from "@/services/api/storefront";
+import type { Banner } from "@/types";
 import { HeroBanner, PromoBanners, WideBanner } from "./banners";
 import { Countdown } from "./countdown";
 import { Newsletter } from "./newsletter";
 
+function mapBanner(b: ApiHeroBanner): Banner {
+  return {
+    id: String(b.id),
+    placement: b.placement as Banner["placement"],
+    eyebrow: b.eyebrow,
+    title: b.title,
+    subtitle: b.subtitle,
+    ctaLabel: b.ctaLabel,
+    href: b.href,
+    image: b.image,
+    theme: b.theme,
+    active: b.active,
+    order: b.order,
+  };
+}
+
 function TrustStrip() {
-  const { settings } = useDb();
+  const { data: settings } = useStoreSettings();
+  const freeThreshold = settings?.delivery.freeThreshold ?? 5000;
   const items = [
     [ShieldCheck, "100% genuine", "Sourced from authorised channels"],
-    [Truck, "Nationwide delivery", `Free over ${money(settings.delivery.freeThreshold)}`],
+    [Truck, "Nationwide delivery", `Free over ${money(freeThreshold)}`],
     [PackageCheck, "7-day replacement", "On faulty or wrong items"],
     [Headset, "Real support", "Call or WhatsApp us"],
   ] as const;
@@ -37,14 +57,14 @@ function TrustStrip() {
   );
 }
 
-function CategoryTiles({ title }: { title: string }) {
-  const { categories } = useDb();
-  const roots = categories.filter((c) => c.visible && !c.parentId);
+function CategoryTiles({ section }: { section: ApiHomeSection }) {
+  const categories = (section.categories ?? []).map(mapCategory);
+  if (!categories.length) return null;
   return (
     <section>
-      <SectionHeading title={title} href="/categories" linkLabel="All categories" />
+      <SectionHeading title={section.title} href="/categories" linkLabel="All categories" />
       <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-5 sm:px-0 lg:gap-4">
-        {roots.map((c) => (
+        {categories.map((c) => (
           <Link key={c.id} href={`/categories/${c.slug}`} className="group w-28 shrink-0 text-center sm:w-auto">
             <span className="relative block aspect-square overflow-hidden rounded-2xl border bg-muted transition group-hover:border-brand group-hover:shadow-lift">
               <ProductImage src={c.image} alt="" sizes="(max-width: 640px) 112px, 240px" className="transition duration-500 group-hover:scale-108" />
@@ -57,21 +77,28 @@ function CategoryTiles({ title }: { title: string }) {
   );
 }
 
-function FlashSection({ title, products }: { title: string; products: ProductView[] }) {
-  const db = useDb();
-  if (!isFlashLive(db)) return null;
-  const deals = db.flashSale.items.flatMap((i) => products.find((p) => p.id === i.productId) ?? []);
-  if (!deals.length) return null;
+function FlashSection({ section }: { section: ApiHomeSection }) {
+  const deals = (section.products ?? []).map(mapProduct);
+  // Evaluate "is the sale still live" against a mount-time clock, not during render,
+  // so server and first client paint agree; it re-checks once mounted and hides if expired.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const id = window.setTimeout(() => setNow(Date.now()), 0);
+    return () => window.clearTimeout(id);
+  }, []);
+  const endsAtMs = section.endsAt ? new Date(section.endsAt).getTime() : null;
+  const live = endsAtMs === null ? false : now === null ? true : endsAtMs > now;
+  if (!live || !deals.length) return null;
   return (
     <section className="overflow-hidden rounded-3xl bg-ink p-4 sm:p-7">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-            <Flame className="size-7 fill-brand text-brand" /> {db.flashSale.title || title}
+            <Flame className="size-7 fill-brand text-brand" /> {section.title}
           </h2>
-          <p className="mt-1 text-sm text-white/60">{db.flashSale.subtitle}</p>
+          {section.subtitle && <p className="mt-1 text-sm text-white/60">{section.subtitle}</p>}
         </div>
-        <Countdown endsAt={db.flashSale.endsAt} />
+        {section.endsAt && <Countdown endsAt={section.endsAt} />}
       </div>
       <ProductRail products={deals} />
       <div className="mt-4 text-center">
@@ -83,41 +110,33 @@ function FlashSection({ title, products }: { title: string; products: ProductVie
   );
 }
 
-function BrandShowcase({ title }: { title: string }) {
-  const { brands } = useDb();
+function BrandShowcase({ section }: { section: ApiHomeSection }) {
+  const brands = (section.brands ?? []).map(mapBrand).filter((b) => b.active).slice(0, 18);
+  if (!brands.length) return null;
   return (
     <section>
-      <SectionHeading title={title} href="/brands" linkLabel="All brands" />
+      <SectionHeading title={section.title} href="/brands" linkLabel="All brands" />
       <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-3">
-        {brands
-          .filter((b) => b.active)
-          .slice(0, 18)
-          .map((b) => (
-            <li key={b.id}>
-              <Link href={`/brands/${b.slug}`} className="relative grid h-20 place-items-center rounded-2xl border bg-card px-2 text-center text-base font-extrabold tracking-tight text-ink/55 transition hover:border-brand hover:text-ink hover:shadow-card">
-                {b.logo ? <ProductImage src={b.logo} alt={b.name} sizes="160px" className="object-contain p-3" /> : b.name}
-              </Link>
-            </li>
-          ))}
+        {brands.map((b) => (
+          <li key={b.id}>
+            <Link href={`/brands/${b.slug}`} className="relative grid h-20 place-items-center rounded-2xl border bg-card px-2 text-center text-base font-extrabold tracking-tight text-ink/55 transition hover:border-brand hover:text-ink hover:shadow-card">
+              {b.logo ? <ProductImage src={b.logo} alt={b.name} sizes="160px" className="object-contain p-3" /> : b.name}
+            </Link>
+          </li>
+        ))}
       </ul>
     </section>
   );
 }
 
-function Testimonials({ title }: { title: string }) {
-  const { reviews, products } = useDb();
-  const seen = new Set<string>();
-  const picks = reviews
-    .filter((r) => r.status === "approved" && r.rating >= 4)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .filter((r) => !seen.has(r.title) && seen.add(r.title))
-    .slice(0, 4);
+function Testimonials({ section }: { section: ApiHomeSection }) {
+  const picks = (section.reviews ?? []).slice(0, 4);
   if (!picks.length) return null;
   return (
     <section>
-      <SectionHeading title={title} subtitle="Recent reviews from shoppers (demo data)" />
+      <SectionHeading title={section.title} subtitle="Recent reviews from shoppers" />
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
-        {picks.map((r) => (
+        {picks.map((r: ApiHomeReview) => (
           <li key={r.id} className="flex min-w-0 flex-col rounded-2xl border bg-card p-5">
             <Stars value={r.rating} />
             <p className="mt-3 font-bold">{r.title}</p>
@@ -129,7 +148,7 @@ function Testimonials({ title }: { title: string }) {
                   {r.author}
                   {r.verified && <BadgeCheck className="size-4 text-brand-ink" aria-label="Verified buyer" />}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">{products.find((p) => p.id === r.productId)?.name}</p>
+                <p className="truncate text-xs text-muted-foreground">{r.productName}</p>
               </div>
             </div>
           </li>
@@ -139,60 +158,72 @@ function Testimonials({ title }: { title: string }) {
   );
 }
 
-function Section({ section, products }: { section: HomeSection; products: ProductView[] }) {
-  const { banners, categories } = useDb();
-  const placed = (placement: string) => banners.filter((b) => b.active && b.placement === placement).sort((a, b) => a.order - b.order);
-  const flagged = (flag: "newArrival" | "bestSeller" | "featured") =>
-    products.filter((p) => p[flag]).sort((a, b) => (flag === "newArrival" ? b.createdAt.localeCompare(a.createdAt) : b.sold - a.sold));
+function ProductSection({ section, href }: { section: ApiHomeSection; href: string }) {
+  const list = (section.products ?? []).map(mapProduct);
+  if (!list.length) return null;
+  return (
+    <section>
+      <SectionHeading title={section.title} href={href} />
+      <ProductGrid products={list.slice(0, 10)} className="lg:grid-cols-5" />
+    </section>
+  );
+}
 
-  const grid = (list: ProductView[], href: string) =>
-    list.length ? (
-      <section>
-        <SectionHeading title={section.title} href={href} />
-        <ProductGrid products={list.slice(0, 10)} className="lg:grid-cols-5" />
-      </section>
-    ) : null;
+function CategoryRow({ section }: { section: ApiHomeSection }) {
+  const list = (section.products ?? []).map(mapProduct);
+  if (!list.length) return null;
+  // The section targets one category; its products all share that category's slug.
+  const slug = section.products?.[0]?.categorySlug;
+  return (
+    <section>
+      <SectionHeading title={section.title} href={slug ? `/categories/${slug}` : "/products"} />
+      <ProductRail products={list.slice(0, 10)} />
+    </section>
+  );
+}
 
+function Section({ section }: { section: ApiHomeSection }) {
   switch (section.type) {
     case "categories":
-      return <CategoryTiles title={section.title} />;
+      return <CategoryTiles section={section} />;
     case "flash":
-      return <FlashSection title={section.title} products={products} />;
+      return <FlashSection section={section} />;
     case "newArrivals":
-      return grid(flagged("newArrival"), "/products?sort=newest");
+      return <ProductSection section={section} href="/products?sort=newest" />;
     case "bestSellers":
-      return grid(flagged("bestSeller"), "/products?sort=popular");
+      return <ProductSection section={section} href="/products?sort=popular" />;
     case "featured":
-      return grid(flagged("featured"), "/products");
-    case "category": {
-      const category = categories.find((c) => c.id === section.categoryId && c.visible);
-      if (!category) return null;
-      const family = new Set(categoryFamily(categories, category.id));
-      const list = products.filter((p) => family.has(p.categoryId)).sort((a, b) => b.sold - a.sold);
-      return list.length ? (
-        <section>
-          <SectionHeading title={section.title} href={`/categories/${category.slug}`} />
-          <ProductRail products={list.slice(0, 10)} />
-        </section>
-      ) : null;
-    }
+      return <ProductSection section={section} href="/products" />;
+    case "category":
+      return <CategoryRow section={section} />;
     case "promo":
-      return <PromoBanners banners={placed("promo")} />;
+      return <PromoBanners banners={(section.banners ?? []).map(mapBanner)} />;
     case "wide":
-      return <WideBanner banners={placed("wide")} />;
+      return <WideBanner banners={(section.banners ?? []).map(mapBanner)} />;
     case "brands":
-      return <BrandShowcase title={section.title} />;
+      return <BrandShowcase section={section} />;
     case "reviews":
-      return <Testimonials title={section.title} />;
+      return <Testimonials section={section} />;
     case "newsletter":
       return <Newsletter title={section.title} />;
+    default:
+      return null;
   }
 }
 
 export function HomeView() {
-  const { banners, content } = useDb();
-  const products = useStoreProducts();
-  const hero = banners.filter((b) => b.active && b.placement === "hero").sort((a, b) => a.order - b.order);
+  const { data, isPending, isError } = useHomePage();
+
+  if (isPending) return <PageSkeleton />;
+  if (isError || !data) {
+    return (
+      <div className="container-page py-20 text-center text-sm text-muted-foreground">
+        We couldn&apos;t load the homepage. Please refresh to try again.
+      </div>
+    );
+  }
+
+  const hero = data.hero.filter((b) => b.active).map(mapBanner);
 
   return (
     <div className="container-page space-y-10 py-4 sm:space-y-14 sm:py-6">
@@ -200,10 +231,10 @@ export function HomeView() {
         <HeroBanner banners={hero} />
         <TrustStrip />
       </div>
-      {content.homeSections
+      {data.sections
         .filter((s) => s.active)
         .map((s) => (
-          <Section key={s.id} section={s} products={products} />
+          <Section key={s.id} section={s} />
         ))}
     </div>
   );

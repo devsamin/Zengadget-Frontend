@@ -26,6 +26,13 @@ export class ApiError extends Error {
   }
 }
 
+/** A user-facing message for any thrown value: the API's message, or a fallback. */
+export function getApiErrorMessage(error: unknown, fallback = "Something went wrong."): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+}
+
 /** Build an ApiError from a parsed error body, falling back to a generic message. */
 export function toApiError(status: number, body: unknown): ApiError {
   const error = (body as { error?: { code?: string; message?: string; details?: ApiErrorDetails } })?.error;

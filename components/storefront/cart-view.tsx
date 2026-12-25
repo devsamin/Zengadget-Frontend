@@ -8,18 +8,17 @@ import { ProductImage } from "@/components/shared/product-image";
 import { QuantityStepper } from "@/components/shared/quantity-stepper";
 import { EmptyState, PageSkeleton } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
-import { useCart, useHydrated } from "@/hooks/use-store";
+import { useCart, useCartMutations } from "@/hooks/queries/use-cart";
 import { money } from "@/lib/format";
-import { cartService } from "@/services/session-service";
 import { CouponForm } from "./coupon-form";
 import { FreeDeliveryBar } from "./free-delivery-bar";
 import { PageHeading } from "./listing-views";
 import { TotalRows } from "./order-parts";
 
 export function CartView() {
-  const hydrated = useHydrated();
   const cart = useCart();
-  if (!hydrated) return <PageSkeleton />;
+  const { setQty, remove, clear } = useCartMutations();
+  if (cart.isPending) return <PageSkeleton />;
 
   return (
     <div className="container-page py-6">
@@ -53,10 +52,10 @@ export function CartView() {
                         <p className="text-xs font-semibold text-destructive">Only {line.available} available. Please reduce the quantity.</p>
                       )}
                     </div>
-                    <QuantityStepper size="sm" value={line.qty} max={line.available} onChange={(q) => cartService.setQty(line.productId, line.variantId, q)} />
+                    <QuantityStepper size="sm" value={line.qty} max={line.available} onChange={(q) => setQty.mutate({ itemId: line.id, qty: q })} />
                     <p className="w-24 font-extrabold tabular-nums sm:text-right">{money(line.unitPrice * line.qty)}</p>
                   </div>
-                  <button type="button" onClick={() => cartService.remove(line.productId, line.variantId)} className="self-start p-1 text-muted-foreground hover:text-destructive" aria-label={`Remove ${line.product.name}`}>
+                  <button type="button" onClick={() => remove.mutate({ itemId: line.id })} className="self-start p-1 text-muted-foreground hover:text-destructive" aria-label={`Remove ${line.product.name}`}>
                     <Trash2 className="size-4" />
                   </button>
                 </li>
@@ -73,7 +72,7 @@ export function CartView() {
                 title="Clear your cart?"
                 description="All items and the applied coupon will be removed."
                 confirmLabel="Clear cart"
-                onConfirm={() => cartService.clear()}
+                onConfirm={() => clear.mutate()}
               />
             </div>
           </section>

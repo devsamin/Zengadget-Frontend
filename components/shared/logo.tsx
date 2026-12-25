@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useDb } from "@/hooks/use-store";
+import { useStoreSettings } from "@/hooks/queries/use-storefront";
 import { cn } from "@/lib/utils";
 
 interface LogoProps {
@@ -14,14 +14,15 @@ interface LogoProps {
 }
 
 export function Logo({ href = "/", light, mark, className }: LogoProps) {
-  const { settings } = useDb();
+  const { data: settings } = useStoreSettings();
+  const storeName = settings?.storeName ?? "ZenGadget";
   // A logo uploaded in admin settings replaces the built-in ZenGadget artwork.
-  const src = settings.logo || (mark ? "/brand/mark-light.png" : light ? "/brand/logo-light.png" : "/brand/logo.png");
+  const src = settings?.logo || (mark ? "/brand/mark-light.png" : light ? "/brand/logo-light.png" : "/brand/logo.png");
   return (
-    <Link href={href} className={cn("flex shrink-0 items-center", className)} aria-label={`${settings.storeName} home`}>
+    <Link href={href} className={cn("flex shrink-0 items-center", className)} aria-label={`${storeName} home`}>
       {/* Uploaded logos are data URLs of unknown dimensions, so a plain img is correct here. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={settings.storeName} className={cn("w-auto object-contain", mark ? "size-10" : "h-7 max-w-52 min-[360px]:h-9 lg:h-11")} />
+      <img src={src} alt={storeName} className={cn("w-auto object-contain", mark ? "size-10" : "h-7 max-w-52 min-[360px]:h-9 lg:h-11")} />
     </Link>
   );
 }

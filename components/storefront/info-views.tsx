@@ -10,8 +10,10 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { PageSkeleton } from "@/components/shared/states";
 import { img } from "@/data/catalog";
-import { useDb } from "@/hooks/use-store";
+import { useBrands, useProducts } from "@/hooks/queries/use-catalog";
+import { useStoreSettings } from "@/hooks/queries/use-storefront";
 import { money } from "@/lib/format";
 import { type Errors, focusFirstError, isEmail } from "@/lib/validate";
 import { PageHeading } from "./listing-views";
@@ -27,9 +29,10 @@ function Frame({ title, description, children }: { title: string; description?: 
 }
 
 export function ContactView() {
-  const { settings } = useDb();
+  const { data: settings } = useStoreSettings();
   const [form, setForm] = useState({ name: "", email: "", message: "" });
   const [errors, setErrors] = useState<Errors<typeof form>>({});
+  if (!settings) return <PageSkeleton />;
   const channels = [
     [Phone, "Call us", settings.phone, `tel:${settings.phone.replace(/\s/g, "")}`],
     [MessageCircle, "WhatsApp", "Chat with our team", `https://wa.me/${settings.whatsapp}`],
@@ -94,13 +97,19 @@ export function ContactView() {
 }
 
 export function AboutView() {
-  const { settings, products, brands } = useDb();
+  const { data: settings } = useStoreSettings();
+  const { data: brands = [] } = useBrands();
+  // One tiny request just for the authoritative total of active products.
+  const { data: productPage } = useProducts({ page: 1, pageSize: 1 });
   const values = [
     [ShieldCheck, "Genuine only", "Every item is checked against its source before it is listed."],
     [Truck, "Fast and careful", "Packed within one working day and delivered to all 64 districts."],
     [Users, "Human support", "Real people answer calls and chats, before and after you buy."],
     [Sparkles, "Fair pricing", "Clear prices, honest discounts and no hidden charges."],
   ] as const;
+  if (!settings) return <PageSkeleton />;
+  const productCount = productPage?.count ?? 0;
+  const brandCount = brands.filter((b) => b.active).length;
   return (
     <Frame title="About us" description={settings.tagline}>
       <div className="grid items-center gap-8 md:grid-cols-2">
@@ -109,7 +118,7 @@ export function AboutView() {
             {settings.storeName} started with a simple frustration: finding a gadget in Bangladesh that was genuine, fairly priced and backed by someone you could reach.
           </p>
           <p>
-            Today we curate {products.filter((p) => p.status === "active").length} products from {brands.filter((b) => b.active).length} brands, from everyday chargers to cameras and drones, and test our own ZenGadget range before it reaches the shelf.
+            Today we curate {productCount} products from {brandCount} brands, from everyday chargers to cameras and drones, and test our own ZenGadget range before it reaches the shelf.
           </p>
           <p>The store you are browsing is a demonstration, so figures and stories here are illustrative.</p>
         </div>
@@ -131,7 +140,8 @@ export function AboutView() {
 }
 
 export function FaqView() {
-  const { settings } = useDb();
+  const { data: settings } = useStoreSettings();
+  if (!settings) return <PageSkeleton />;
   const faqs = [
     ["Are your products genuine?", "Yes. We source from authorised distributors and official channels, and each product page states its warranty."],
     ["How much is delivery?", `${money(settings.delivery.inside)} inside Dhaka and ${money(settings.delivery.outside)} elsewhere. Orders over ${money(settings.delivery.freeThreshold)} ship free.`],
@@ -156,7 +166,8 @@ export function FaqView() {
 }
 
 export function PolicyView({ kind }: { kind: "privacy" | "terms" | "returns" }) {
-  const { settings } = useDb();
+  const { data: settings } = useStoreSettings();
+  if (!settings) return <PageSkeleton />;
   const pages = {
     privacy: { title: "Privacy policy", sections: [["What we collect and why", settings.privacyPolicy]] },
     terms: { title: "Terms & conditions", sections: [["Using this store", settings.terms]] },

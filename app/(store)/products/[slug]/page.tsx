@@ -1,11 +1,20 @@
 import type { Metadata } from "next";
 import { ProductDetail } from "@/components/products/product-detail";
-import { seedProducts } from "@/data/products";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
 
 export async function generateMetadata({ params }: PageProps<"/products/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const product = seedProducts.find((p) => p.slug === slug);
-  return { title: product?.name ?? "Product", description: product?.shortDescription };
+  try {
+    const res = await fetch(`${API_URL.replace(/\/$/, "")}/products/${encodeURIComponent(slug)}/`, {
+      next: { revalidate: 300 },
+    });
+    if (!res.ok) return { title: "Product" };
+    const product = (await res.json()) as { name?: string; shortDescription?: string };
+    return { title: product.name ?? "Product", description: product.shortDescription };
+  } catch {
+    return { title: "Product" };
+  }
 }
 
 export default async function ProductPage({ params }: PageProps<"/products/[slug]">) {

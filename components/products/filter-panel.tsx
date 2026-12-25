@@ -2,18 +2,19 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
-import { categoryFamily } from "@/lib/catalog";
+import type { BrandWithCount, CategoryWithCount } from "@/lib/api/catalog-types";
 import { money } from "@/lib/format";
-import type { Brand, Category, ProductQuery, ProductView } from "@/types";
+import type { ProductQuery } from "@/types";
 
 interface Props {
   query: ProductQuery;
   onChange: (changes: Partial<ProductQuery>) => void;
-  categories: Category[];
-  brands: Brand[];
-  /** Products in scope before filtering, used for counts and price bounds. */
-  products: ProductView[];
+  categories: CategoryWithCount[];
+  brands: BrandWithCount[];
 }
+
+/** Upper bound for the price slider. Catalogue prices sit well under this. */
+const PRICE_CEILING = 300000;
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -36,19 +37,13 @@ function Option({ checked, onToggle, label, total, indent }: { checked: boolean;
 
 const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
-export function FilterPanel({ query, onChange, categories, brands, products }: Props) {
-  const ceiling = Math.max(1000, Math.ceil(Math.max(0, ...products.map((p) => p.price)) / 1000) * 1000);
+export function FilterPanel({ query, onChange, categories, brands }: Props) {
   const low = query.minPrice ?? 0;
-  const high = query.maxPrice ?? ceiling;
+  const high = query.maxPrice ?? PRICE_CEILING;
 
-  const countIn = (categoryId: string) => {
-    const family = new Set(categoryFamily(categories, categoryId));
-    return products.filter((p) => family.has(p.categoryId)).length;
-  };
-  const roots = categories.filter((c) => c.visible && !c.parentId && countIn(c.id) > 0);
+  const roots = categories.filter((c) => c.visible && !c.parentId && c.productCount > 0);
   const brandOptions = brands
-    .map((b) => ({ ...b, total: products.filter((p) => p.brandId === b.id).length }))
-    .filter((b) => b.total > 0)
+    .filter((b) => b.productCount > 0)
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
@@ -57,13 +52,13 @@ export function FilterPanel({ query, onChange, categories, brands, products }: P
         <Group title="Category">
           <div className="max-h-72 overflow-y-auto pr-1">
             {roots.map((root) => {
-              const children = categories.filter((c) => c.parentId === root.id && c.visible && countIn(c.id) > 0);
-              const expanded = roots.length === 1 || query.categoryIds.some((id) => categoryFamily(categories, root.id).includes(id));
+              const children = categories.filter((c) => c.parentId === root.id && c.visible && c.productCount > 0);
+              const expanded = roots.length === 1 || query.categoryIds.some((id) => id === root.id || children.some((c) => c.id === id));
               return (
                 <div key={root.id}>
                   <Option
                     label={root.name}
-                    total={countIn(root.id)}
+                    total={root.productCount}
                     checked={query.categoryIds.includes(root.id)}
                     onToggle={() => onChange({ categoryIds: toggle(query.categoryIds, root.id) })}
                   />
@@ -73,7 +68,7 @@ export function FilterPanel({ query, onChange, categories, brands, products }: P
                         key={child.id}
                         indent
                         label={child.name}
-                        total={countIn(child.id)}
+                        total={child.productCount}
                         checked={query.categoryIds.includes(child.id)}
                         onToggle={() =>
                           // Picking a sub-category narrows the parent selection.
@@ -91,10 +86,10 @@ export function FilterPanel({ query, onChange, categories, brands, products }: P
       <Group title="Price range">
         <Slider
           min={0}
-          max={ceiling}
+          max={PRICE_CEILING}
           step={500}
           value={[low, high]}
-          onValueChange={([min, max]) => onChange({ minPrice: min > 0 ? min : null, maxPrice: max < ceiling ? max : null })}
+          onValueChange={([min, max]) => onChange({ minPrice: min > 0 ? min : null, maxPrice: max < PRICE_CEILING ? max : null })}
           aria-label="Price range"
           className="my-3"
         />
@@ -116,14 +111,14 @@ export function FilterPanel({ query, onChange, categories, brands, products }: P
               type="number"
               min={0}
               value={query.maxPrice ?? ""}
-              placeholder={String(ceiling)}
+              placeholder="Any"
               onChange={(e) => onChange({ maxPrice: e.target.value ? Number(e.target.value) : null })}
               className="mt-1 h-9 w-full rounded-lg border border-input px-2 text-sm"
             />
           </label>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          {money(low)} – {money(high)}
+          {money(low)} – {query.maxPrice === null ? "Any" : money(high)}
         </p>
       </Group>
 
@@ -134,7 +129,7 @@ export function FilterPanel({ query, onChange, categories, brands, products }: P
               <Option
                 key={b.id}
                 label={b.name}
-                total={b.total}
+                total={b.productCount}
                 checked={query.brandIds.includes(b.id)}
                 onToggle={() => onChange({ brandIds: toggle(query.brandIds, b.id) })}
               />

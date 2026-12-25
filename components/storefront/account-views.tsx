@@ -12,16 +12,17 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { CITIES } from "@/constants";
-import { useCurrentCustomer, useDb, useHydrated, useSession } from "@/hooks/use-store";
-import { isRevenueOrder } from "@/lib/analytics";
+import { useCancelOrder, useOrder, useOrders } from "@/hooks/queries/use-orders";
+import { useWishlist } from "@/hooks/queries/use-wishlist";
+import { useAuth } from "@/hooks/use-auth";
+import { useCurrentCustomer } from "@/hooks/use-store";
 import { run } from "@/lib/feedback";
 import { formatDate, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { isBdPhone, isEmail, normalisePhone } from "@/lib/validate";
-import { customerService } from "@/services/admin-service";
-import { orderService } from "@/services/order-service";
-import { authService } from "@/services/session-service";
-import type { Customer, Order } from "@/types";
+import { authApi } from "@/services/api/auth";
+import type { OrderRow } from "@/services/api/orders";
+import type { Customer } from "@/types";
 import { OrderSummaryCard, OrderTimeline } from "./order-parts";
 
 const LINKS = [
@@ -33,9 +34,9 @@ const LINKS = [
 
 export function AccountShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const hydrated = useHydrated();
+  const { isLoading, logout } = useAuth();
   const customer = useCurrentCustomer();
-  if (!hydrated) return <PageSkeleton />;
+  if (isLoading) return <PageSkeleton />;
   if (!customer) {
     return (
       <div className="container-page py-10">
@@ -59,7 +60,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-          <button type="button" onClick={() => authService.logout()} className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted">
+          <button type="button" onClick={() => logout()} className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted">
             <LogOut className="size-4" /> Sign out
           </button>
         </nav>
@@ -69,13 +70,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function useMyOrders() {
-  const { orders } = useDb();
-  const { customerId } = useSession();
-  return orders.filter((o) => o.customerId === customerId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-function OrderList({ orders }: { orders: Order[] }) {
+function OrderList({ orders }: { orders: OrderRow[] }) {
   if (!orders.length) {
     return <EmptyState icon={PackageSearch} title="No orders yet" description="Your orders will appear here." action={{ label: "Start shopping", href: "/products" }} />;
   }
@@ -87,7 +82,7 @@ function OrderList({ orders }: { orders: Order[] }) {
             <span className="min-w-0 flex-1">
               <span className="block font-bold">{o.id}</span>
               <span className="line-clamp-1 text-xs text-muted-foreground">
-                {formatDate(o.createdAt)} · {o.items.map((i) => i.name).join(", ")}
+                {formatDate(o.createdAt)} · {o.summary}
               </span>
             </span>
             <StatusBadge status={o.status} />
@@ -99,15 +94,19 @@ function OrderList({ orders }: { orders: Order[] }) {
   );
 }
 
+const IN_PROGRESS = new Set(["Pending", "Confirmed", "Processing", "Shipped"]);
+
 export function AccountOverview() {
   const customer = useCurrentCustomer();
-  const orders = useMyOrders();
-  const { wishlist } = useSession();
+  const { data, isPending } = useOrders(1);
+  const orders = data?.orders ?? [];
+  const wishlistCount = useWishlist().ids.size;
+  // Stats reflect the most recent page of orders; "Total orders" is the authoritative count.
   const stats = [
-    ["Orders", String(orders.length)],
-    ["In progress", String(orders.filter((o) => !["Delivered", "Cancelled", "Returned"].includes(o.status)).length)],
-    ["Total spent", money(orders.filter(isRevenueOrder).reduce((s, o) => s + o.total, 0))],
-    ["Wishlist", String(wishlist.length)],
+    ["Orders", String(data?.count ?? 0)],
+    ["In progress", String(orders.filter((o) => IN_PROGRESS.has(o.status)).length)],
+    ["Total spent", money(orders.filter((o) => o.status !== "Cancelled" && o.status !== "Returned").reduce((s, o) => s + o.total, 0))],
+    ["Wishlist", String(wishlistCount)],
   ];
   return (
     <div className="space-y-6">
@@ -122,25 +121,28 @@ export function AccountOverview() {
       </dl>
       <section>
         <h2 className="mb-3 font-bold">Recent orders</h2>
-        <OrderList orders={orders.slice(0, 3)} />
+        {isPending ? <PageSkeleton /> : <OrderList orders={orders.slice(0, 3)} />}
       </section>
     </div>
   );
 }
 
 export function AccountOrders() {
-  const orders = useMyOrders();
+  const { data, isPending } = useOrders(1);
+  if (isPending) return <PageSkeleton />;
   return (
     <div>
       <h1 className="mb-4 text-2xl font-extrabold">Order history</h1>
-      <OrderList orders={orders} />
+      <OrderList orders={data?.orders ?? []} />
     </div>
   );
 }
 
 export function AccountOrderDetail({ id }: { id: string }) {
-  const order = useMyOrders().find((o) => o.id === id);
-  if (!order) return <EmptyState icon={PackageSearch} title="Order not found" action={{ label: "Back to orders", href: "/account/orders" }} />;
+  const { data: order, isPending, isError } = useOrder(id);
+  const cancel = useCancelOrder();
+  if (isPending) return <PageSkeleton />;
+  if (isError || !order) return <EmptyState icon={PackageSearch} title="Order not found" action={{ label: "Back to orders", href: "/account/orders" }} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -151,9 +153,9 @@ export function AccountOrderDetail({ id }: { id: string }) {
         <OrderTimeline order={order} />
       </div>
       <OrderSummaryCard order={order} />
-      {order.status === "Pending" && (
-        <Button variant="destructive" onClick={() => run(() => orderService.setStatus(order.id, "Cancelled", "Cancelled by customer"), "Order cancelled")}>
-          Cancel order
+      {order.canCancel && (
+        <Button variant="destructive" disabled={cancel.isPending} onClick={() => run(() => cancel.mutateAsync(order.id), "Order cancelled")}>
+          {cancel.isPending ? "Cancelling…" : "Cancel order"}
         </Button>
       )}
     </div>
@@ -161,6 +163,7 @@ export function AccountOrderDetail({ id }: { id: string }) {
 }
 
 function ProfileForm({ customer }: { customer: Customer }) {
+  const { refreshUser } = useAuth();
   const [form, setForm] = useState(customer);
   const [errors, setErrors] = useState<{ name?: string; email?: string; phone?: string }>({});
   return (
@@ -174,7 +177,13 @@ function ProfileForm({ customer }: { customer: Customer }) {
         if (!isEmail(form.email)) next.email = "Enter a valid email address.";
         if (!isBdPhone(form.phone)) next.phone = "Enter a valid mobile number.";
         setErrors(next);
-        if (!Object.keys(next).length) await run(() => customerService.save({ ...form, phone: normalisePhone(form.phone) }), "Profile updated");
+        if (Object.keys(next).length) return;
+        // Email is read-only on the account; only name/phone/city/address are updatable.
+        const ok = await run(
+          () => authApi.updateProfile({ name: form.name.trim(), phone: normalisePhone(form.phone), city: form.city, address: form.address }),
+          "Profile updated",
+        );
+        if (ok) refreshUser();
       }}
     >
       <Field label="Full name" error={errors.name}>
@@ -184,7 +193,7 @@ function ProfileForm({ customer }: { customer: Customer }) {
         {(p) => <Input {...p} type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />}
       </Field>
       <Field label="Email" error={errors.email}>
-        {(p) => <Input {...p} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}
+        {(p) => <Input {...p} type="email" value={form.email} readOnly disabled className="disabled:opacity-70" />}
       </Field>
       <Field label="City / District">
         {(p) => (

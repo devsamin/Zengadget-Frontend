@@ -16,6 +16,8 @@ export interface RequestOptions {
   cartToken?: boolean;
   /** FormData for multipart uploads; takes precedence over `body`. */
   form?: FormData;
+  /** Extra request headers (e.g. Idempotency-Key on checkout). */
+  headers?: Record<string, string>;
   signal?: AbortSignal;
   /** Internal: prevents infinite refresh recursion. */
   _retried?: boolean;
@@ -62,9 +64,9 @@ async function refreshAccessToken(): Promise<boolean> {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", body, params, auth, cartToken, form, signal, _retried } = options;
+  const { method = "GET", body, params, auth, cartToken, form, headers: extraHeaders, signal, _retried } = options;
 
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...extraHeaders };
   if (!form) headers["Content-Type"] = "application/json";
 
   const token = getAccessToken();

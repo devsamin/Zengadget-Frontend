@@ -10,8 +10,12 @@ import { ProductImage } from "@/components/shared/product-image";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useCart } from "@/hooks/queries/use-cart";
+import { useCategories } from "@/hooks/queries/use-catalog";
+import { useStoreSettings } from "@/hooks/queries/use-storefront";
+import { useWishlist } from "@/hooks/queries/use-wishlist";
 import { setCartDrawer } from "@/hooks/use-cart-drawer";
-import { useCart, useCurrentCustomer, useDb, useSession } from "@/hooks/use-store";
+import { useCurrentCustomer } from "@/hooks/use-store";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Category } from "@/types";
@@ -28,7 +32,7 @@ const INFO_LINKS = [
 ];
 
 function useCategoryTree() {
-  const { categories } = useDb();
+  const { data: categories = [] } = useCategories();
   const visible = categories.filter((c) => c.visible);
   return {
     roots: visible.filter((c) => !c.parentId),
@@ -56,7 +60,7 @@ function IconLink({ href, label, children }: { href: string; label: string; chil
 function MobileNav() {
   const [open, setOpen] = useState(false);
   const { roots, childrenOf } = useCategoryTree();
-  const { settings } = useDb();
+  const { data: settings } = useStoreSettings();
   const close = () => setOpen(false);
 
   return (
@@ -106,9 +110,11 @@ function MobileNav() {
               {l.label}
             </Link>
           ))}
-          <a href={`tel:${settings.phone.replace(/\s/g, "")}`} className="mt-2 flex items-center gap-2 text-sm font-semibold text-brand-ink">
-            <Phone className="size-4" /> {settings.phone}
-          </a>
+          {settings?.phone && (
+            <a href={`tel:${settings.phone.replace(/\s/g, "")}`} className="mt-2 flex items-center gap-2 text-sm font-semibold text-brand-ink">
+              <Phone className="size-4" /> {settings.phone}
+            </a>
+          )}
         </div>
       </SheetContent>
     </Sheet>
@@ -228,9 +234,9 @@ function MegaMenu() {
 }
 
 export function Header() {
-  const session = useSession();
   const customer = useCurrentCustomer();
   const { itemCount, subtotal } = useCart();
+  const wishlistCount = useWishlist().ids.size;
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
@@ -239,9 +245,9 @@ export function Header() {
         <Logo />
         <SearchBar className="mx-auto hidden w-full max-w-2xl md:block" />
         <div className="ml-auto flex items-center md:ml-0">
-          <IconLink href="/wishlist" label={`Wishlist, ${session.wishlist.length} items`}>
+          <IconLink href="/wishlist" label={`Wishlist, ${wishlistCount} items`}>
             <Heart className="size-5" />
-            <CountBadge value={session.wishlist.length} />
+            <CountBadge value={wishlistCount} />
           </IconLink>
           <IconLink href={customer ? "/account" : "/login"} label={customer ? "My account" : "Sign in"}>
             <User className="size-5" />

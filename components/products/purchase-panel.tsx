@@ -7,9 +7,8 @@ import { Price } from "@/components/shared/price";
 import { QuantityStepper } from "@/components/shared/quantity-stepper";
 import { Button } from "@/components/ui/button";
 import { LOW_STOCK_THRESHOLD } from "@/constants";
-import { useSession } from "@/hooks/use-store";
 import { money } from "@/lib/format";
-import { addToCart, toggleWishlist } from "@/lib/shop-actions";
+import { useShopActions } from "@/lib/shop-actions";
 import { cn } from "@/lib/utils";
 import type { ProductView } from "@/types";
 
@@ -26,7 +25,7 @@ export function StockBadge({ stock }: { stock: number }) {
 /** Variant choice, quantity and buy actions. Shared by quick view and the product page. */
 export function PurchasePanel({ product, onNavigate }: { product: ProductView; onNavigate?: () => void }) {
   const router = useRouter();
-  const { wishlist } = useSession();
+  const { addToCart, toggleWishlist, isWished } = useShopActions();
   const [chosen, setChosen] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
 
@@ -37,7 +36,7 @@ export function PurchasePanel({ product, onNavigate }: { product: ProductView; o
   const compareAt = product.compareAt ? product.compareAt + delta : null;
   const stock = variant ? variant.stock : product.stock;
   const quantity = Math.min(qty, Math.max(1, stock));
-  const wished = wishlist.includes(product.id);
+  const wished = isWished(product.id);
 
   const add = () => addToCart(product, variant?.id ?? null, quantity);
 
@@ -103,8 +102,8 @@ export function PurchasePanel({ product, onNavigate }: { product: ProductView; o
         size="lg"
         className="w-full"
         disabled={!stock}
-        onClick={() => {
-          if (add()) {
+        onClick={async () => {
+          if (await add()) {
             onNavigate?.();
             router.push("/checkout");
           }

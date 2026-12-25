@@ -9,8 +9,7 @@ import { Crumbs } from "@/components/shared/crumbs";
 import { ProductImage } from "@/components/shared/product-image";
 import { EmptyState, PageSkeleton } from "@/components/shared/states";
 import { SORT_OPTIONS } from "@/constants";
-import { useDb, useHydrated, useStoreProducts } from "@/hooks/use-store";
-import { categoryFamily } from "@/lib/catalog";
+import { useBrands, useCategories } from "@/hooks/queries/use-catalog";
 import type { SortKey } from "@/types";
 
 export function PageHeading({ title, description }: { title: string; description?: string }) {
@@ -49,12 +48,11 @@ export function SearchView() {
 }
 
 export function CategoryView({ slug }: { slug: string }) {
-  const { categories } = useDb();
-  const hydrated = useHydrated();
-  const category = categories.find((c) => c.slug === slug && c.visible);
+  const { data: categories, isPending } = useCategories();
+  const category = categories?.find((c) => c.slug === slug && c.visible);
 
   if (!category) {
-    if (!hydrated) return <PageSkeleton />;
+    if (isPending) return <PageSkeleton />;
     return (
       <div className="container-page py-10">
         <EmptyState icon={LayoutGrid} title="Category not found" description="It may have been renamed or hidden." action={{ label: "Browse categories", href: "/categories" }} />
@@ -62,8 +60,8 @@ export function CategoryView({ slug }: { slug: string }) {
     );
   }
 
-  const parent = categories.find((c) => c.id === category.parentId);
-  const siblings = categories.filter((c) => c.visible && c.parentId === (parent?.id ?? category.id));
+  const parent = categories?.find((c) => c.id === category.parentId);
+  const siblings = categories?.filter((c) => c.visible && c.parentId === (parent?.id ?? category.id)) ?? [];
 
   return (
     <div className="container-page py-6">
@@ -101,8 +99,8 @@ export function CategoryView({ slug }: { slug: string }) {
 }
 
 export function CategoriesView() {
-  const { categories } = useDb();
-  const products = useStoreProducts();
+  const { data: categories = [], isPending } = useCategories();
+  if (isPending) return <PageSkeleton />;
   const roots = categories.filter((c) => c.visible && !c.parentId);
   return (
     <div className="container-page py-6">
@@ -110,7 +108,7 @@ export function CategoriesView() {
       <PageHeading title="Shop by category" description="Find the right gadget faster." />
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {roots.map((root, index) => {
-          const family = new Set(categoryFamily(categories, root.id));
+          const children = categories.filter((c) => c.parentId === root.id && c.visible);
           return (
             <li key={root.id} className="overflow-hidden rounded-2xl border bg-card">
               <Link href={`/categories/${root.slug}`} className="group relative block h-44 overflow-hidden bg-muted">
@@ -121,17 +119,15 @@ export function CategoriesView() {
                   <CategoryIcon name={root.icon} className="size-5 text-brand-ink" />
                   {root.name}
                 </Link>
-                <p className="mt-1 text-xs text-muted-foreground">{products.filter((p) => family.has(p.categoryId)).length} products</p>
+                <p className="mt-1 text-xs text-muted-foreground">{root.productCount} products</p>
                 <ul className="mt-3 flex flex-wrap gap-2">
-                  {categories
-                    .filter((c) => c.parentId === root.id && c.visible)
-                    .map((c) => (
-                      <li key={c.id}>
-                        <Link href={`/categories/${c.slug}`} className="rounded-full bg-muted px-3 py-1 text-xs font-medium hover:bg-brand-soft">
-                          {c.name}
-                        </Link>
-                      </li>
-                    ))}
+                  {children.map((c) => (
+                    <li key={c.id}>
+                      <Link href={`/categories/${c.slug}`} className="rounded-full bg-muted px-3 py-1 text-xs font-medium hover:bg-brand-soft">
+                        {c.name}
+                      </Link>
+                    </li>
+                  ))}
                 </ul>
               </div>
             </li>
@@ -143,8 +139,8 @@ export function CategoriesView() {
 }
 
 export function BrandsView() {
-  const { brands } = useDb();
-  const products = useStoreProducts();
+  const { data: brands = [], isPending } = useBrands();
+  if (isPending) return <PageSkeleton />;
   return (
     <div className="container-page py-6">
       <Crumbs items={[{ label: "Home", href: "/" }, { label: "Brands" }]} />
@@ -159,7 +155,7 @@ export function BrandsView() {
                   {b.logo ? <ProductImage src={b.logo} alt={b.name} sizes="160px" className="object-contain object-left" /> : b.name}
                 </span>
                 <span className="mt-2 text-xs text-muted-foreground">{b.description}</span>
-                <span className="mt-auto pt-3 text-xs font-bold text-brand-ink">{products.filter((p) => p.brandId === b.id).length} products</span>
+                <span className="mt-auto pt-3 text-xs font-bold text-brand-ink">{b.productCount} products</span>
               </Link>
             </li>
           ))}
@@ -169,12 +165,11 @@ export function BrandsView() {
 }
 
 export function BrandView({ slug }: { slug: string }) {
-  const { brands } = useDb();
-  const hydrated = useHydrated();
-  const brand = brands.find((b) => b.slug === slug && b.active);
+  const { data: brands, isPending } = useBrands();
+  const brand = brands?.find((b) => b.slug === slug && b.active);
 
   if (!brand) {
-    if (!hydrated) return <PageSkeleton />;
+    if (isPending) return <PageSkeleton />;
     return (
       <div className="container-page py-10">
         <EmptyState icon={Tags} title="Brand not found" action={{ label: "See all brands", href: "/brands" }} />

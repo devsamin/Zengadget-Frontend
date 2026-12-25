@@ -1,8 +1,9 @@
 "use client";
 
 import { Banknote, CreditCard, Info, Lock, ShoppingBag, Smartphone } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/shared/field";
 import { ProductImage } from "@/components/shared/product-image";
@@ -12,12 +13,17 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { CITIES, DEMO_NOTICE, PAYMENT_LABELS } from "@/constants";
-import { useCart, useCurrentCustomer, useDb, useHydrated } from "@/hooks/use-store";
+import { CITIES, PAYMENT_LABELS } from "@/constants";
+import { cartKeys, orderKeys } from "@/hooks/queries/keys";
+import { useCart } from "@/hooks/queries/use-cart";
+import { useStoreSettings } from "@/hooks/queries/use-storefront";
+import { useCurrentCustomer } from "@/hooks/use-store";
+import { getApiErrorMessage } from "@/lib/api/errors";
 import { money } from "@/lib/format";
+import { setPlacedOrder } from "@/lib/placed-order";
 import { cn } from "@/lib/utils";
 import { type Errors, focusFirstError, isBdPhone, isEmail, normalisePhone } from "@/lib/validate";
-import { orderService } from "@/services/order-service";
+import { ordersApi } from "@/services/api/orders";
 import type { Customer, DeliveryArea, PaymentMethod, ShippingInfo } from "@/types";
 import { CouponForm } from "./coupon-form";
 import { PageHeading } from "./listing-views";
@@ -27,7 +33,8 @@ const ICONS = { cod: Banknote, bkash: Smartphone, nagad: Smartphone, card: Credi
 
 function CheckoutForm({ customer }: { customer: Customer | null }) {
   const router = useRouter();
-  const { settings } = useDb();
+  const queryClient = useQueryClient();
+  const { data: settings } = useStoreSettings();
   const [form, setForm] = useState<ShippingInfo>({
     name: customer?.name ?? "",
     phone: customer?.phone ?? "",
@@ -37,13 +44,18 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
     area: !customer || customer.city === "Dhaka" ? "inside" : "outside",
     note: "",
   });
-  const enabled = (Object.keys(PAYMENT_LABELS) as PaymentMethod[]).filter((m) => settings.payments[m]);
+  const enabledPayments = settings
+    ? (Object.keys(PAYMENT_LABELS) as PaymentMethod[]).filter((m) => settings.payments[m])
+    : (["cod"] as PaymentMethod[]);
   const [chosen, setChosen] = useState<PaymentMethod>("cod");
-  const method = enabled.includes(chosen) ? chosen : enabled[0];
+  const method = enabledPayments.includes(chosen) ? chosen : enabledPayments[0];
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState<Errors<ShippingInfo> & { terms?: string }>({});
   const [busy, setBusy] = useState(false);
   const cart = useCart(form.area);
+  // One idempotency key per checkout attempt; a retry after a network hiccup reuses it so
+  // the backend returns the same order instead of creating a duplicate.
+  const idempotencyKey = useRef<string | null>(null);
 
   const set = <K extends keyof ShippingInfo>(key: K, value: ShippingInfo[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -62,13 +74,41 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
     if (Object.keys(next).length) return focusFirstError(event.target as HTMLFormElement);
     if (!method) return void toast.error("No payment method is available. Please contact the store.");
 
+    const shipping: ShippingInfo = {
+      ...form,
+      phone: normalisePhone(form.phone),
+      name: form.name.trim(),
+      email: form.email.trim().toLowerCase(),
+    };
+    idempotencyKey.current ??= crypto.randomUUID();
+
     setBusy(true);
     try {
-      const order = await orderService.place({ ...form, phone: normalisePhone(form.phone), name: form.name.trim(), email: form.email.trim().toLowerCase() }, method);
-      toast.success(`Demo order ${order.id} placed`);
+      const { order, payment } = await ordersApi.checkout({
+        shipping,
+        paymentMethod: method,
+        idempotencyKey: idempotencyKey.current,
+      });
+      setPlacedOrder(order, shipping.phone);
+      // The server emptied the cart; drop the cached cart and refresh order lists.
+      queryClient.invalidateQueries({ queryKey: cartKeys.all });
+      queryClient.invalidateQueries({ queryKey: orderKeys.all });
+
+      // Online payment: hand off to the gateway when it gave us a redirect URL.
+      if (method !== "cod" && payment?.redirectUrl) {
+        window.location.href = payment.redirectUrl;
+        return;
+      }
+      if (method !== "cod" && payment && payment.status !== "ok") {
+        // Gateway unreachable (e.g. SSLCommerz not configured) — the order is saved; the
+        // confirmation page lets the shopper retry payment.
+        toast.warning(payment.message || "Payment could not start. Your order is saved; retry on the next page.");
+      } else {
+        toast.success(`Order ${order.id} placed`);
+      }
       router.push(`/order-confirmation/${order.id}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not place the order.");
+      toast.error(getApiErrorMessage(error, "Could not place the order."));
       setBusy(false);
     }
   };
@@ -117,8 +157,8 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="inside">Inside Dhaka · {money(settings.delivery.inside)}</SelectItem>
-                    <SelectItem value="outside">Outside Dhaka · {money(settings.delivery.outside)}</SelectItem>
+                    <SelectItem value="inside">Inside Dhaka · {money(settings?.delivery.inside ?? 70)}</SelectItem>
+                    <SelectItem value="outside">Outside Dhaka · {money(settings?.delivery.outside ?? 130)}</SelectItem>
                   </SelectContent>
                 </Select>
               )}
@@ -133,7 +173,7 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
           <legend className="sr-only">Payment method</legend>
           <h2 className="font-extrabold">2. Payment method</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {enabled.map((m) => {
+            {enabledPayments.map((m) => {
               const Icon = ICONS[m];
               return (
                 <label key={m} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border-2 p-4 has-focus-visible:ring-3 has-focus-visible:ring-ring/40", method === m ? "border-ink bg-muted" : "border-border")}>
@@ -144,10 +184,12 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
               );
             })}
           </div>
-          <p className="mt-3 flex gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
-            <Info className="size-4 shrink-0" />
-            Demo only: no payment is taken for any method, and we never ask for card or wallet credentials.
-          </p>
+          {method !== "cod" && (
+            <p className="mt-3 flex gap-2 rounded-xl bg-muted p-3 text-xs text-muted-foreground">
+              <Info className="size-4 shrink-0" />
+              You&apos;ll be redirected to the secure payment gateway to complete payment.
+            </p>
+          )}
         </fieldset>
       </div>
 
@@ -169,8 +211,8 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
             </li>
           ))}
         </ul>
-        <CouponForm subtotal={cart.subtotal} applied={cart.couponCode} result={cart.couponResult} />
-        <TotalRows subtotal={cart.subtotal} discount={cart.discount} delivery={cart.delivery} total={cart.total} />
+        <CouponForm applied={cart.couponCode} result={cart.couponResult} />
+        <TotalRows subtotal={cart.subtotal} discount={cart.discount} delivery={cart.delivery} total={cart.total} couponCode={cart.couponCode} />
         <div>
           <label className="flex cursor-pointer items-start gap-2.5 text-xs">
             <Checkbox
@@ -181,32 +223,30 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
                 setErrors((e) => ({ ...e, terms: undefined }));
               }}
             />
-            <span>I agree to the terms, return policy and understand this is a demo order.</span>
+            <span>I agree to the terms and return policy.</span>
           </label>
           {errors.terms && <p className="mt-1 text-xs font-medium text-destructive">{errors.terms}</p>}
         </div>
         <Button type="submit" size="lg" className="w-full" disabled={busy}>
-          <Lock /> {busy ? "Placing order…" : `Place demo order · ${money(cart.total)}`}
+          <Lock /> {busy ? "Placing order…" : `Place order · ${money(cart.total)}`}
         </Button>
-        <p className="text-[11px] text-muted-foreground">{DEMO_NOTICE}</p>
       </aside>
     </form>
   );
 }
 
 export function CheckoutView() {
-  const hydrated = useHydrated();
   const customer = useCurrentCustomer();
-  const { lines } = useCart();
+  const cart = useCart();
   // Keeps the form on screen while the cart empties during redirect after ordering.
   const [started, setStarted] = useState(false);
-  if (!hydrated) return <PageSkeleton />;
-  if (lines.length && !started) setStarted(true);
+  if (cart.isPending) return <PageSkeleton />;
+  if (cart.lines.length && !started) setStarted(true);
 
   return (
     <div className="container-page py-6">
       <PageHeading title="Checkout" description={customer ? `Signed in as ${customer.name}.` : "No account needed."} />
-      {lines.length || started ? (
+      {cart.lines.length || started ? (
         <CheckoutForm key={customer?.id ?? "guest"} customer={customer} />
       ) : (
         <EmptyState icon={ShoppingBag} title="Nothing to check out" description="Your cart is empty." action={{ label: "Browse products", href: "/products" }} />

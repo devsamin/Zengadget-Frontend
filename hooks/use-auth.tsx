@@ -2,9 +2,12 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect } from "react";
+import { clearCartToken } from "@/lib/api/cart-token";
 import type { AuthUser, LoginRequest } from "@/lib/api/types";
 import { hasSession, onAuthChange } from "@/lib/auth/tokens";
+import { cartApi } from "@/services/api/cart";
 import { authApi } from "@/services/api/auth";
+import { cartKeys, wishlistKeys } from "@/hooks/queries/keys";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -31,12 +34,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     retry: false,
   });
 
-  // When tokens are cleared elsewhere (refresh failure, logout), drop the cached user.
+  // When tokens are cleared elsewhere (refresh failure, logout), drop the cached user and
+  // the signed-in cart/wishlist, and forget the guest cart token so the next guest starts fresh.
   useEffect(
     () =>
       onAuthChange(() => {
-        if (!hasSession()) queryClient.setQueryData(USER_QUERY_KEY, null);
-        else queryClient.invalidateQueries({ queryKey: USER_QUERY_KEY });
+        if (!hasSession()) {
+          queryClient.setQueryData(USER_QUERY_KEY, null);
+          clearCartToken();
+          queryClient.removeQueries({ queryKey: cartKeys.all });
+          queryClient.removeQueries({ queryKey: wishlistKeys.all });
+        } else {
+          queryClient.invalidateQueries({ queryKey: USER_QUERY_KEY });
+        }
       }),
     [queryClient],
   );
@@ -45,6 +55,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (input: LoginRequest) => {
       const { user } = await authApi.login(input);
       queryClient.setQueryData(USER_QUERY_KEY, user);
+      // Move any guest cart into the account, then let the cart/wishlist queries reload.
+      try {
+        const merged = await cartApi.merge();
+        queryClient.setQueryData(cartKeys.current(merged.area), merged);
+      } catch {
+        // A failed merge must not block sign-in; the account cart still loads on its own.
+      }
+      queryClient.invalidateQueries({ queryKey: cartKeys.all });
+      queryClient.invalidateQueries({ queryKey: wishlistKeys.all });
       return user;
     },
     [queryClient],

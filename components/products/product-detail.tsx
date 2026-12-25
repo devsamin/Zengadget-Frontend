@@ -1,6 +1,8 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, MessageCircle, PackageX, RotateCcw, ShieldCheck, Star, Truck, ZoomIn } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Crumbs } from "@/components/shared/crumbs";
 import { ProductImage } from "@/components/shared/product-image";
@@ -13,11 +15,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { useCurrentCustomer, useDb, useHydrated, useStoreProducts } from "@/hooks/use-store";
+import { useProduct, useRelatedProducts } from "@/hooks/queries/use-catalog";
+import { reviewKeys, useProductReviews } from "@/hooks/queries/use-reviews";
+import { useStoreSettings } from "@/hooks/queries/use-storefront";
+import { useAuth } from "@/hooks/use-auth";
 import { run } from "@/lib/feedback";
 import { formatDate, initials, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { reviewService } from "@/services/admin-service";
+import { catalogKeys } from "@/hooks/queries/keys";
+import { reviewsApi } from "@/services/api/reviews";
 import type { ProductView } from "@/types";
 import { ProductRail } from "./product-grid";
 import { PurchasePanel } from "./purchase-panel";
@@ -76,10 +82,23 @@ function Gallery({ product }: { product: ProductView }) {
   );
 }
 
-function ReviewForm({ productId }: { productId: string }) {
-  const customer = useCurrentCustomer();
+function ReviewForm({ slug }: { slug: string }) {
+  const { isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
   const [rating, setRating] = useState(5);
   const [sent, setSent] = useState(false);
+
+  if (!isAuthenticated) {
+    return (
+      <div className="rounded-2xl border p-5 text-sm">
+        <p className="font-bold">Share your experience</p>
+        <p className="mt-1 text-muted-foreground">Sign in to write a review for this product.</p>
+        <Button asChild variant="dark" className="mt-4">
+          <Link href="/login">Sign in to review</Link>
+        </Button>
+      </div>
+    );
+  }
 
   if (sent) {
     return <p className="rounded-2xl bg-brand-soft p-5 text-sm font-semibold text-brand-ink">Thanks! Your review will appear once our team approves it.</p>;
@@ -90,10 +109,14 @@ function ReviewForm({ productId }: { productId: string }) {
       onSubmit={async (e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
-        const author = String(data.get("author")).trim();
         const title = String(data.get("title")).trim();
         const comment = String(data.get("comment")).trim();
-        if (await run(() => reviewService.submit({ productId, author, title, comment, rating }), "Review submitted")) setSent(true);
+        const ok = await run(() => reviewsApi.create(slug, { rating, title, comment }), "Review submitted");
+        if (ok) {
+          setSent(true);
+          queryClient.invalidateQueries({ queryKey: reviewKeys.all });
+          queryClient.invalidateQueries({ queryKey: catalogKeys.product(slug) });
+        }
       }}
     >
       <h3 className="font-bold">Write a review</h3>
@@ -105,12 +128,8 @@ function ReviewForm({ productId }: { productId: string }) {
         ))}
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="rv-author">Name</Label>
-        <Input id="rv-author" name="author" required minLength={2} defaultValue={customer?.name} key={customer?.id} />
-      </div>
-      <div className="space-y-1.5">
         <Label htmlFor="rv-title">Headline</Label>
-        <Input id="rv-title" name="title" required minLength={3} />
+        <Input id="rv-title" name="title" maxLength={120} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="rv-comment">Your experience</Label>
@@ -124,8 +143,10 @@ function ReviewForm({ productId }: { productId: string }) {
 }
 
 function Reviews({ product }: { product: ProductView }) {
-  const { reviews } = useDb();
-  const approved = reviews.filter((r) => r.productId === product.id && r.status === "approved").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const { data } = useProductReviews(product.slug);
+  const reviews = data?.reviews ?? [];
+  const total = data?.count ?? product.reviewCount;
+
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_22rem]">
       <div>
@@ -133,11 +154,11 @@ function Reviews({ product }: { product: ProductView }) {
           <div>
             <p className="text-4xl font-extrabold">{product.rating ? product.rating.toFixed(1) : "–"}</p>
             <Stars value={product.rating} />
-            <p className="mt-1 text-xs text-muted-foreground">{approved.length} reviews</p>
+            <p className="mt-1 text-xs text-muted-foreground">{total} reviews</p>
           </div>
           <ul className="min-w-48 flex-1 space-y-1">
             {[5, 4, 3, 2, 1].map((star) => {
-              const share = approved.length ? (approved.filter((r) => r.rating === star).length / approved.length) * 100 : 0;
+              const share = reviews.length ? (reviews.filter((r) => r.rating === star).length / reviews.length) * 100 : 0;
               return (
                 <li key={star} className="flex items-center gap-2 text-xs">
                   <span className="w-6">{star}★</span>
@@ -150,9 +171,9 @@ function Reviews({ product }: { product: ProductView }) {
             })}
           </ul>
         </div>
-        {!approved.length && <p className="py-8 text-sm text-muted-foreground">No reviews yet. Be the first to share how you use it.</p>}
+        {!reviews.length && <p className="py-8 text-sm text-muted-foreground">No reviews yet. Be the first to share how you use it.</p>}
         <ul className="divide-y">
-          {approved.map((r) => (
+          {reviews.map((r) => (
             <li key={r.id} className="py-5">
               <div className="flex items-center gap-3">
                 <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-xs font-bold text-brand-ink">{initials(r.author)}</span>
@@ -172,21 +193,20 @@ function Reviews({ product }: { product: ProductView }) {
         </ul>
       </div>
       <div className="self-start">
-        <ReviewForm productId={product.id} />
+        <ReviewForm slug={product.slug} />
       </div>
     </div>
   );
 }
 
 export function ProductDetail({ slug }: { slug: string }) {
-  const { settings, categories, brands } = useDb();
-  const hydrated = useHydrated();
-  const products = useStoreProducts();
+  const { data: product, isPending, isError } = useProduct(slug);
+  const { data: related = [] } = useRelatedProducts(slug);
+  const { data: settings } = useStoreSettings();
   const [tab, setTab] = useState("description");
-  const product = products.find((p) => p.slug === slug);
 
-  if (!product) {
-    if (!hydrated) return <PageSkeleton />;
+  if (isPending) return <PageSkeleton />;
+  if (isError || !product) {
     return (
       <div className="container-page py-10">
         <EmptyState icon={PackageX} title="This product is not available" description="It may have been removed or unpublished." action={{ label: "Browse all products", href: "/products" }} />
@@ -194,16 +214,14 @@ export function ProductDetail({ slug }: { slug: string }) {
     );
   }
 
-  const category = categories.find((c) => c.id === product.categoryId);
-  const parent = categories.find((c) => c.id === category?.parentId);
-  const brand = brands.find((b) => b.id === product.brandId);
-  const related = products
-    .filter((p) => p.id !== product.id && (p.categoryId === product.categoryId || categories.find((c) => c.id === p.categoryId)?.parentId === parent?.id))
-    .sort((a, b) => Number(b.categoryId === product.categoryId) - Number(a.categoryId === product.categoryId) || b.sold - a.sold)
-    .slice(0, 10);
+  const inside = settings?.delivery.inside ?? 70;
+  const outside = settings?.delivery.outside ?? 130;
+  const freeThreshold = settings?.delivery.freeThreshold ?? 5000;
+  const whatsapp = settings?.whatsapp ?? "";
+  const returnPolicy = settings?.returnPolicy ?? "7-day return for defective, damaged or wrong items.";
 
   const perks = [
-    [Truck, "Delivery", `Inside Dhaka ${money(settings.delivery.inside)} (1–2 days), outside Dhaka ${money(settings.delivery.outside)} (2–5 days). Free over ${money(settings.delivery.freeThreshold)}.`],
+    [Truck, "Delivery", `Inside Dhaka ${money(inside)} (1–2 days), outside Dhaka ${money(outside)} (2–5 days). Free over ${money(freeThreshold)}.`],
     [ShieldCheck, "Warranty", product.warranty || "Ask us about warranty for this item."],
     [RotateCcw, "Returns", "7-day return for defective, damaged or wrong items."],
   ] as const;
@@ -213,8 +231,7 @@ export function ProductDetail({ slug }: { slug: string }) {
       <Crumbs
         items={[
           { label: "Home", href: "/" },
-          ...(parent ? [{ label: parent.name, href: `/categories/${parent.slug}` }] : []),
-          ...(category ? [{ label: category.name, href: `/categories/${category.slug}` }] : []),
+          { label: product.categoryName, href: `/categories/${product.categorySlug}` },
           { label: product.name },
         ]}
       />
@@ -222,9 +239,9 @@ export function ProductDetail({ slug }: { slug: string }) {
       <div className="mt-5 grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
         <Gallery product={product} />
         <div className="min-w-0">
-          <a href={brand ? `/brands/${brand.slug}` : "/brands"} className="text-sm font-bold text-brand-ink hover:underline">
+          <Link href={`/brands/${product.brandSlug}`} className="text-sm font-bold text-brand-ink hover:underline">
             {product.brandName}
-          </a>
+          </Link>
           <h1 className="mt-1 text-2xl leading-tight font-extrabold tracking-tight text-balance sm:text-3xl">{product.name}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <button
@@ -245,11 +262,13 @@ export function ProductDetail({ slug }: { slug: string }) {
           <div className="mt-5">
             <PurchasePanel product={product} />
           </div>
-          <Button asChild variant="outline" size="lg" className="mt-3 w-full">
-            <a href={`https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(`Hi, I want to order: ${product.name} (${product.sku})`)}`} target="_blank" rel="noreferrer">
-              <MessageCircle className="text-emerald-600" /> Order on WhatsApp
-            </a>
-          </Button>
+          {whatsapp && (
+            <Button asChild variant="outline" size="lg" className="mt-3 w-full">
+              <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hi, I want to order: ${product.name} (${product.sku})`)}`} target="_blank" rel="noreferrer">
+                <MessageCircle className="text-emerald-600" /> Order on WhatsApp
+              </a>
+            </Button>
+          )}
           <ul className="mt-5 divide-y rounded-2xl border">
             {perks.map(([Icon, title, text]) => (
               <li key={title} className="flex gap-3 p-4">
@@ -296,10 +315,10 @@ export function ProductDetail({ slug }: { slug: string }) {
         <TabsContent value="specs" className="pt-4">
           {product.specifications.length ? (
             <dl className="max-w-3xl overflow-hidden rounded-2xl border">
-              {[{ label: "Brand", value: product.brandName }, ...product.specifications].map((s) => (
-                <div key={s.label} className="grid grid-cols-[10rem_1fr] gap-3 px-4 py-3 text-sm odd:bg-muted">
-                  <dt className="font-semibold">{s.label}</dt>
-                  <dd className="text-muted-foreground">{s.value}</dd>
+              {[{ label: "Brand", value: product.brandName }, ...product.specifications].map((sp) => (
+                <div key={sp.label} className="grid grid-cols-[10rem_1fr] gap-3 px-4 py-3 text-sm odd:bg-muted">
+                  <dt className="font-semibold">{sp.label}</dt>
+                  <dd className="text-muted-foreground">{sp.value}</dd>
                 </div>
               ))}
             </dl>
@@ -318,7 +337,7 @@ export function ProductDetail({ slug }: { slug: string }) {
           </div>
           <div>
             <h2 className="font-bold text-foreground">Returns</h2>
-            <p className="mt-1 whitespace-pre-line">{settings.returnPolicy}</p>
+            <p className="mt-1 whitespace-pre-line">{returnPolicy}</p>
           </div>
         </TabsContent>
         <TabsContent value="reviews" className="pt-4">
@@ -328,7 +347,7 @@ export function ProductDetail({ slug }: { slug: string }) {
 
       {related.length > 0 && (
         <section className="mt-14">
-          <SectionHeading title="You may also like" href={category ? `/categories/${category.slug}` : "/products"} />
+          <SectionHeading title="You may also like" href="/products" />
           <ProductRail products={related} />
         </section>
       )}
