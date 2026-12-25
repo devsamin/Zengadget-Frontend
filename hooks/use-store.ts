@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
+import { useAuth } from "@/hooks/use-auth";
 import { storefrontProducts, toProductViews } from "@/lib/catalog";
 import { cartTotals, resolveCart } from "@/lib/cart";
 import { database, sessionStore } from "@/services/store";
-import type { DeliveryArea } from "@/types";
+import type { Customer, DeliveryArea } from "@/types";
 
 export function useDb() {
   return useSyncExternalStore(database.subscribe, database.getSnapshot, database.getServerSnapshot);
@@ -42,8 +43,23 @@ export function useCart(area: DeliveryArea = "inside") {
   }, [db, session, area]);
 }
 
-export function useCurrentCustomer() {
-  const db = useDb();
-  const { customerId } = useSession();
-  return db.customers.find((c) => c.id === customerId) ?? null;
+/**
+ * The signed-in shopper, mapped from the real authenticated user to the `Customer`
+ * shape the UI expects. Returns null when signed out.
+ */
+export function useCurrentCustomer(): Customer | null {
+  const { user } = useAuth();
+  return useMemo(() => {
+    if (!user) return null;
+    return {
+      id: user.customerId ?? user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone ?? "",
+      city: user.city ?? "",
+      address: user.address ?? "",
+      status: "active",
+      joinedAt: user.joinedAt,
+    };
+  }, [user]);
 }

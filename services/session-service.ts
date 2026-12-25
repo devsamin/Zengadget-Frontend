@@ -1,7 +1,7 @@
-/** Demo-only cart, wishlist and sign-in. There is no real authentication here. */
-import { uid } from "@/lib/format";
+/** Local cart & wishlist session (Phase 3 moves these to the API). Auth is real. */
 import type { CartLine, ID } from "@/types";
-import { database, sessionStore, withActivity } from "./store";
+import { authApi } from "./api/auth";
+import { database, sessionStore } from "./store";
 
 const sameLine = (a: CartLine, productId: ID, variantId: ID | null) => a.productId === productId && a.variantId === variantId;
 
@@ -55,37 +55,15 @@ export const wishlistService = {
   },
 };
 
+/**
+ * Thin bridge to the real auth API for call sites that only need to sign out
+ * (e.g. the account sidebar). Login/register/verification run through the richer
+ * `authApi` + `useAuth` flow in the auth views, which also updates the cached user.
+ */
 export const authService = {
-  async login(identifier: string) {
-    const value = identifier.trim().toLowerCase();
-    const customer = database.getSnapshot().customers.find((c) => c.email === value || c.phone === value);
-    if (!customer) throw new Error("No account found for that email or phone. Create one to continue.");
-    if (customer.status === "blocked") throw new Error("This account is blocked. Please contact support.");
-    sessionStore.update((s) => ({ ...s, customerId: customer.id }));
-    return customer;
-  },
-  async register(input: { name: string; email: string; phone: string }) {
-    const email = input.email.trim().toLowerCase();
-    if (database.getSnapshot().customers.some((c) => c.email === email || c.phone === input.phone)) {
-      throw new Error("An account with this email or phone already exists.");
-    }
-    const id = uid("c");
-    database.update((db) =>
-      withActivity(
-        {
-          ...db,
-          customers: [
-            ...db.customers,
-            { id, name: input.name.trim(), email, phone: input.phone, city: "Dhaka", address: "", status: "active", joinedAt: new Date().toISOString() },
-          ],
-        },
-        "customer",
-        `${input.name} created an account`,
-      ),
-    );
-    sessionStore.update((s) => ({ ...s, customerId: id }));
-  },
-  logout() {
-    sessionStore.update((s) => ({ ...s, customerId: null }));
+  async logout() {
+    await authApi.logout();
+    // Clear local cart/wishlist session so the next guest starts fresh.
+    sessionStore.update((s) => ({ ...s, cart: [], wishlist: [], couponCode: "" }));
   },
 };
