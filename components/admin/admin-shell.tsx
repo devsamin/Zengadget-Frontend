@@ -7,18 +7,18 @@ import {
   ChevronDown,
   ExternalLink,
   FolderTree,
-  Info,
   LayoutDashboard,
   LayoutTemplate,
   type LucideIcon,
   Menu,
   MessageSquare,
+  LogOut,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
-  RotateCcw,
   Search,
   Settings,
+  ShieldAlert,
   ShoppingCart,
   Tag,
   Tags,
@@ -30,32 +30,23 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Crumbs } from "@/components/shared/crumbs";
 import { Logo } from "@/components/shared/logo";
-import { PageSkeleton } from "@/components/shared/states";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useDb, useHydrated } from "@/hooks/use-store";
+import { useAdminAction, useAdminProduct, useAdminCustomer, useAdminSearch, useNotifications, usePendingOrderCount, usePendingReviewCount } from "@/hooks/queries/use-admin";
+import { useAuth } from "@/hooks/use-auth";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { run } from "@/lib/feedback";
-import { formatDateTime, initials } from "@/lib/format";
+import { formatDateTime, initials, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { contentService } from "@/services/admin-service";
-import { sessionStore } from "@/services/store";
-import type { Database } from "@/types";
+import { adminInsights, type SearchResults } from "@/services/api/admin";
+import { AdminGate, type AdminRole, useRole } from "./access";
 
-const NAV: { group: string; items: { href: string; label: string; icon: LucideIcon }[] }[] = [
-  { group: "Overview", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard }, { href: "/admin/reports", label: "Reports", icon: BarChart3 }] },
+const NAV: { group: string; items: { href: string; label: string; icon: LucideIcon; min?: AdminRole }[] }[] = [
+  { group: "Overview", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard }, { href: "/admin/reports", label: "Reports", icon: BarChart3, min: "manager" }] },
   {
     group: "Catalogue",
     items: [
@@ -76,9 +67,9 @@ const NAV: { group: string; items: { href: string; label: string; icon: LucideIc
   {
     group: "Storefront",
     items: [
-      { href: "/admin/promotions", label: "Promotions", icon: Tag },
-      { href: "/admin/content", label: "Content", icon: LayoutTemplate },
-      { href: "/admin/settings", label: "Settings", icon: Settings },
+      { href: "/admin/promotions", label: "Promotions", icon: Tag, min: "manager" },
+      { href: "/admin/content", label: "Content", icon: LayoutTemplate, min: "manager" },
+      { href: "/admin/settings", label: "Settings", icon: Settings, min: "manager" },
     ],
   },
 ];
@@ -87,17 +78,17 @@ const ALL_ITEMS = NAV.flatMap((g) => g.items);
 
 function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const db = useDb();
+  const can = useRole();
   const badges: Record<string, number> = {
-    "/admin/orders": db.orders.filter((o) => o.status === "Pending").length,
-    "/admin/reviews": db.reviews.filter((r) => r.status === "pending").length,
+    "/admin/orders": usePendingOrderCount().data ?? 0,
+    "/admin/reviews": usePendingReviewCount().data ?? 0,
   };
   return (
     <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-label="Admin">
       {NAV.map((group) => (
         <div key={group.group}>
           <p className={cn("mb-1 px-3 text-[11px] font-semibold text-white/35", collapsed && "sr-only")}>{group.group}</p>
-          {group.items.map(({ href, label, icon: Icon }) => {
+          {group.items.filter((item) => can(item.min ?? "staff")).map(({ href, label, icon: Icon }) => {
             const active = href === "/admin" ? pathname === href : pathname.startsWith(href);
             const badge = badges[href];
             const link = (
@@ -137,24 +128,26 @@ function NavList({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: 
   );
 }
 
-function searchEverything(db: Database, term: string) {
+function searchResults(term: string, data: SearchResults | undefined, can: (role: AdminRole) => boolean) {
   const q = term.trim().toLowerCase();
   if (q.length < 2) return [];
-  const has = (...v: string[]) => v.some((x) => x.toLowerCase().includes(q));
   return [
-    ...ALL_ITEMS.filter((i) => has(i.label)).map((i) => ({ type: "Page", label: i.label, href: i.href })),
-    ...db.products.filter((p) => has(p.name, p.sku)).slice(0, 4).map((p) => ({ type: "Product", label: p.name, href: `/admin/products/${p.id}` })),
-    ...db.orders.filter((o) => has(o.id, o.shipping.name, o.shipping.phone)).slice(0, 4).map((o) => ({ type: "Order", label: `${o.id} · ${o.shipping.name}`, href: `/admin/orders/${o.id}` })),
-    ...db.customers.filter((c) => has(c.name, c.email, c.phone)).slice(0, 3).map((c) => ({ type: "Customer", label: c.name, href: `/admin/customers/${c.id}` })),
+    ...ALL_ITEMS.filter((i) => can(i.min ?? "staff") && i.label.toLowerCase().includes(q)).map((i) => ({ type: "Page", label: i.label, href: i.href })),
+    ...(data?.products ?? []).slice(0, 4).map((p) => ({ type: "Product", label: p.name, href: `/admin/products/${p.id}` })),
+    ...(data?.orders ?? []).slice(0, 4).map((o) => ({ type: "Order", label: `${o.id} · ${o.customerName} · ${money(o.total)}`, href: `/admin/orders/${o.id}` })),
+    ...(data?.customers ?? []).slice(0, 3).map((c) => ({ type: "Customer", label: c.name, href: `/admin/customers/${c.id}` })),
   ].slice(0, 9);
 }
 
 function AdminSearch() {
-  const db = useDb();
+  const can = useRole();
   const router = useRouter();
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
-  const results = searchEverything(db, term);
+  const query = useDebouncedValue(term.trim(), 300);
+  const { data, isFetching } = useAdminSearch(query);
+  const results = searchResults(term, query === term.trim() ? data : undefined, can);
+  const searching = isFetching || query !== term.trim();
   const go = (href: string) => {
     setOpen(false);
     setTerm("");
@@ -198,7 +191,7 @@ function AdminSearch() {
               </button>
             </li>
           ))}
-          {!results.length && <li className="px-3 py-4 text-center text-sm text-muted-foreground">No results</li>}
+          {!results.length && <li className="px-3 py-4 text-center text-sm text-muted-foreground">{searching ? "Searching…" : "No results"}</li>}
         </ul>
       )}
     </div>
@@ -206,8 +199,10 @@ function AdminSearch() {
 }
 
 function Notifications() {
-  const { activities } = useDb();
-  const unread = activities.filter((a) => !a.read).length;
+  const { data } = useNotifications();
+  const act = useAdminAction();
+  const activities = data?.results ?? [];
+  const unread = data?.unread ?? 0;
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -220,7 +215,7 @@ function Notifications() {
         <div className="flex items-center justify-between border-b px-4 py-3">
           <p className="font-bold">Notifications</p>
           {unread > 0 && (
-            <button type="button" onClick={() => contentService.markActivitiesRead()} className="cursor-pointer text-xs font-semibold text-brand-ink hover:underline">
+            <button type="button" onClick={() => act(() => adminInsights.markNotificationsRead())} className="cursor-pointer text-xs font-semibold text-brand-ink hover:underline">
               Mark all read
             </button>
           )}
@@ -235,83 +230,60 @@ function Notifications() {
               </div>
             </li>
           ))}
+          {!activities.length && <li className="px-4 py-6 text-center text-sm text-muted-foreground">Nothing yet.</li>}
         </ul>
       </PopoverContent>
     </Popover>
   );
 }
 
-function ProfileMenu({ onReset }: { onReset: () => void }) {
-  const { settings } = useDb();
-  const [confirmReset, setConfirmReset] = useState(false);
+function ProfileMenu() {
+  const { user, logout } = useAuth();
+  const can = useRole();
+  if (!user) return null;
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button type="button" className="flex cursor-pointer items-center gap-2 rounded-xl p-1 pr-2 hover:bg-muted" aria-label="Admin menu">
-            <span className="grid size-8 place-items-center rounded-lg bg-ink text-xs font-bold text-brand">{initials(settings.admin.name)}</span>
-            <span className="hidden text-left leading-tight md:block">
-              <span className="block text-xs font-bold">{settings.admin.name}</span>
-              <span className="block text-[11px] text-muted-foreground">{settings.admin.role}</span>
-            </span>
-            <ChevronDown className="size-3.5 text-muted-foreground" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuLabel className="truncate">{settings.admin.email}</DropdownMenuLabel>
-          <DropdownMenuSeparator />
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="flex cursor-pointer items-center gap-2 rounded-xl p-1 pr-2 hover:bg-muted" aria-label="Admin menu">
+          <span className="grid size-8 place-items-center rounded-lg bg-ink text-xs font-bold text-brand">{initials(user.name)}</span>
+          <span className="hidden text-left leading-tight md:block">
+            <span className="block text-xs font-bold">{user.name}</span>
+            <span className="block text-[11px] text-muted-foreground capitalize">{user.role}</span>
+          </span>
+          <ChevronDown className="size-3.5 text-muted-foreground" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {can("manager") && (
           <DropdownMenuItem asChild>
             <Link href="/admin/settings?tab=profile">
               <UserCog /> Profile settings
             </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href="/">
-              <ExternalLink /> View storefront
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => setConfirmReset(true)}>
-            <RotateCcw /> Reset demo data
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Reset all demo data?</AlertDialogTitle>
-            <AlertDialogDescription>Every product, order and setting returns to its original state, and the cart and wishlist are emptied.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() =>
-                run(async () => {
-                  await contentService.resetDemo();
-                  sessionStore.reset();
-                  onReset();
-                }, "Demo data restored")
-              }
-            >
-              Reset data
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+        )}
+        <DropdownMenuItem asChild>
+          <Link href="/">
+            <ExternalLink /> View storefront
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={() => run(logout, "Signed out")}>
+          <LogOut /> Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 function AdminCrumbs() {
   const pathname = usePathname();
-  const db = useDb();
   const [, , section, id] = pathname.split("/");
+  const product = useAdminProduct(section === "products" && id !== "new" ? id : undefined).data;
+  const customer = useAdminCustomer(section === "customers" ? id : undefined).data;
   const current = ALL_ITEMS.find((i) => i.href === `/admin/${section}`);
-  const detail =
-    id === "new"
-      ? "New"
-      : id && (db.products.find((p) => p.id === id)?.name ?? db.customers.find((c) => c.id === id)?.name ?? id);
+  const detail = id === "new" ? "New" : id && (product?.name ?? customer?.name ?? id);
   return (
     <Crumbs
       className="mb-4"
@@ -324,12 +296,13 @@ function AdminCrumbs() {
   );
 }
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
-  const hydrated = useHydrated();
+function Frame({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  // Forms keep local drafts, so a data reset remounts the page to discard them.
-  const [resets, setResets] = useState(0);
+  const pathname = usePathname();
+  const can = useRole();
+  const section = ALL_ITEMS.find((i) => i.href !== "/admin" && pathname.startsWith(i.href));
+  const allowed = can(section?.min ?? "staff");
 
   return (
     <div className="flex min-h-screen bg-muted/50">
@@ -373,19 +346,22 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </Link>
             </Button>
             <Notifications />
-            <ProfileMenu onReset={() => setResets((n) => n + 1)} />
+            <ProfileMenu />
           </div>
         </header>
-        <p className="flex items-center gap-2 border-b bg-amber-50 px-3 py-1.5 text-xs text-amber-900 sm:px-6">
-          <Info className="size-3.5 shrink-0" />
-          Demo admin: no login or access control. Changes are saved in this browser only.
-        </p>
         <main className="w-full max-w-[90rem] min-w-0 flex-1 p-3 sm:p-6">
           <AdminCrumbs />
-          {/* Admin data lives in the browser, so wait for it before rendering forms. */}
-          {hydrated ? <div key={resets}>{children}</div> : <PageSkeleton />}
+          {allowed ? children : <EmptyState icon={ShieldAlert} title="Your role does not have access to this page" action={{ label: "Back to dashboard", href: "/admin" }} />}
         </main>
       </div>
     </div>
+  );
+}
+
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  return (
+    <AdminGate>
+      <Frame>{children}</Frame>
+    </AdminGate>
   );
 }

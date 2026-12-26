@@ -2,7 +2,7 @@
 
 import { Clock, Mail, MapPin, MessageCircle, Phone, ShieldCheck, Sparkles, Truck, Users } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { PageLoader } from "@/components/shared/brand-loader";
 import { Crumbs } from "@/components/shared/crumbs";
 import { Field } from "@/components/shared/field";
 import { ProductImage } from "@/components/shared/product-image";
@@ -10,11 +10,11 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { PageSkeleton } from "@/components/shared/states";
-import { img } from "@/data/catalog";
 import { useBrands, useProducts } from "@/hooks/queries/use-catalog";
 import { useStoreSettings } from "@/hooks/queries/use-storefront";
+import { run } from "@/lib/feedback";
 import { money } from "@/lib/format";
+import { storefrontApi } from "@/services/api/storefront";
 import { type Errors, focusFirstError, isEmail } from "@/lib/validate";
 import { PageHeading } from "./listing-views";
 
@@ -32,7 +32,8 @@ export function ContactView() {
   const { data: settings } = useStoreSettings();
   const [form, setForm] = useState({ name: "", email: "", message: "" });
   const [errors, setErrors] = useState<Errors<typeof form>>({});
-  if (!settings) return <PageSkeleton />;
+  const [sending, setSending] = useState(false);
+  if (!settings) return <PageLoader />;
   const channels = [
     [Phone, "Call us", settings.phone, `tel:${settings.phone.replace(/\s/g, "")}`],
     [MessageCircle, "WhatsApp", "Chat with our team", `https://wa.me/${settings.whatsapp}`],
@@ -66,7 +67,7 @@ export function ContactView() {
         <form
           noValidate
           className="space-y-4 rounded-2xl border p-5"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             const next: typeof errors = {};
             if (!form.name.trim()) next.name = "Tell us your name.";
@@ -74,8 +75,9 @@ export function ContactView() {
             if (form.message.trim().length < 10) next.message = "Please write at least 10 characters.";
             setErrors(next);
             if (Object.keys(next).length) return focusFirstError(e.currentTarget);
-            toast.success("Message noted", { description: "This is a demo, so nothing was actually sent." });
-            setForm({ name: "", email: "", message: "" });
+            setSending(true);
+            if (await run(() => storefrontApi.contact(form), "Message sent. We will get back to you.")) setForm({ name: "", email: "", message: "" });
+            setSending(false);
           }}
         >
           <Field label="Your name" error={errors.name}>
@@ -87,8 +89,8 @@ export function ContactView() {
           <Field label="How can we help?" error={errors.message}>
             {(p) => <Textarea {...p} rows={5} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />}
           </Field>
-          <Button type="submit" size="lg">
-            Send message
+          <Button type="submit" size="lg" disabled={sending}>
+            {sending ? "Sending…" : "Send message"}
           </Button>
         </form>
       </div>
@@ -107,7 +109,7 @@ export function AboutView() {
     [Users, "Human support", "Real people answer calls and chats, before and after you buy."],
     [Sparkles, "Fair pricing", "Clear prices, honest discounts and no hidden charges."],
   ] as const;
-  if (!settings) return <PageSkeleton />;
+  if (!settings) return <PageLoader />;
   const productCount = productPage?.count ?? 0;
   const brandCount = brands.filter((b) => b.active).length;
   return (
@@ -123,7 +125,7 @@ export function AboutView() {
           <p>The store you are browsing is a demonstration, so figures and stories here are illustrative.</p>
         </div>
         <div className="relative aspect-[4/3] overflow-hidden rounded-3xl">
-          <ProductImage src={img("mac-setup")} alt="A tidy desk of gadgets" sizes="(max-width: 768px) 100vw, 500px" priority />
+          <ProductImage src="/images/products/mac-setup.jpg" alt="A tidy desk of gadgets" sizes="(max-width: 768px) 100vw, 500px" priority />
         </div>
       </div>
       <ul className="mt-10 grid gap-4 sm:grid-cols-2">
@@ -141,12 +143,12 @@ export function AboutView() {
 
 export function FaqView() {
   const { data: settings } = useStoreSettings();
-  if (!settings) return <PageSkeleton />;
+  if (!settings) return <PageLoader />;
   const faqs = [
     ["Are your products genuine?", "Yes. We source from authorised distributors and official channels, and each product page states its warranty."],
     ["How much is delivery?", `${money(settings.delivery.inside)} inside Dhaka and ${money(settings.delivery.outside)} elsewhere. Orders over ${money(settings.delivery.freeThreshold)} ship free.`],
     ["How long does delivery take?", "Usually 1–2 days inside Dhaka and 2–5 days outside Dhaka after confirmation."],
-    ["Can I pay on delivery?", "Cash on delivery is available when enabled at checkout, along with mobile wallets and cards. This demo takes no payment."],
+    ["Can I pay on delivery?", "Cash on delivery is available when enabled at checkout, along with mobile wallets and cards."],
     ["How do returns work?", "Contact us within 7 days of delivery for defective, damaged or wrong items. See the returns policy for details."],
     ["How do I claim warranty?", "Bring or courier the product with its box and invoice. Physical and liquid damage is not covered."],
     ["Can I order on WhatsApp?", "Yes. Every product page has an Order on WhatsApp button that pre-fills the product details."],
@@ -167,7 +169,7 @@ export function FaqView() {
 
 export function PolicyView({ kind }: { kind: "privacy" | "terms" | "returns" }) {
   const { data: settings } = useStoreSettings();
-  if (!settings) return <PageSkeleton />;
+  if (!settings) return <PageLoader />;
   const pages = {
     privacy: { title: "Privacy policy", sections: [["What we collect and why", settings.privacyPolicy]] },
     terms: { title: "Terms & conditions", sections: [["Using this store", settings.terms]] },

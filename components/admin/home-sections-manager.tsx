@@ -6,18 +6,29 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SECTION_LABELS } from "@/constants";
-import { useDb } from "@/hooks/use-store";
-import { run } from "@/lib/feedback";
+import { useAdminAction, useAdminCategories, useHomeSections } from "@/hooks/queries/use-admin";
+import type { CategoryWithCount } from "@/lib/api/catalog-types";
 import { uid } from "@/lib/format";
-import { contentService } from "@/services/admin-service";
+import { adminContent } from "@/services/api/admin";
 import type { HomeSection } from "@/types";
+import { combine, Load } from "./load";
 import { Panel, SelectBox } from "./ui-kit";
 
 export function HomeSectionsManager() {
-  const { content, categories } = useDb();
-  const sections = content.homeSections;
+  const query = combine(useHomeSections(), useAdminCategories());
+  return <Load query={query}>{([sections, categories]) => <Sections sections={sections} categories={categories} />}</Load>;
+}
+
+function Sections({ sections, categories }: { sections: HomeSection[]; categories: CategoryWithCount[] }) {
+  const act = useAdminAction();
   const [categoryId, setCategoryId] = useState("");
-  const save = (homeSections: HomeSection[], message?: string) => run(() => contentService.saveContent({ homeSections }), message);
+  // Each save sends the whole list, so wait for one to land before allowing the next.
+  const [saving, setSaving] = useState(false);
+  const save = async (next: HomeSection[], message?: string) => {
+    setSaving(true);
+    await act(() => adminContent.saveSections(next), message);
+    setSaving(false);
+  };
   const patch = (id: string, changes: Partial<HomeSection>, message?: string) =>
     save(sections.map((s) => (s.id === id ? { ...s, ...changes } : s)), message);
 
@@ -31,10 +42,11 @@ export function HomeSectionsManager() {
 
   return (
     <Panel title="Homepage sections" description="Turn sections on or off, rename them and change their order. The hero stays on top.">
+      <fieldset disabled={saving}>
       <ol className="space-y-2">
         {sections.map((s, i) => (
           <li key={s.id} className="flex flex-wrap items-center gap-3 rounded-xl border p-2.5">
-            <Switch checked={s.active} onCheckedChange={(active) => patch(s.id, { active }, active ? "Section shown" : "Section hidden")} aria-label={`Show ${s.title}`} />
+            <Switch checked={s.active} disabled={saving} onCheckedChange={(active) => patch(s.id, { active }, active ? "Section shown" : "Section hidden")} aria-label={`Show ${s.title}`} />
             <Input
               key={s.title}
               defaultValue={s.title}
@@ -70,12 +82,13 @@ export function HomeSectionsManager() {
           </li>
         ))}
       </ol>
+      </fieldset>
       <div className="mt-4 flex flex-wrap gap-2">
         <SelectBox aria-label="Category to add" value={categoryId} onChange={setCategoryId} className="w-64" options={unused.map((c) => ({ value: c.id, label: c.name }))} />
         <Button
           variant="outline"
           className="h-10"
-          disabled={!categoryId}
+          disabled={!categoryId || saving}
           onClick={async () => {
             const category = categories.find((c) => c.id === categoryId);
             if (!category) return;

@@ -9,10 +9,10 @@ import { ProductImage } from "@/components/shared/product-image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { useDb } from "@/hooks/use-store";
-import { run } from "@/lib/feedback";
-import { marketingService } from "@/services/admin-service";
+import { useAdminAction, useBanners } from "@/hooks/queries/use-admin";
+import { adminMarketing } from "@/services/api/admin";
 import type { Banner, BannerPlacement, BannerTheme } from "@/types";
+import { Load } from "./load";
 import { FormDialog } from "./taxonomy-views";
 import { ImageUploader, Panel, SelectBox, Toggle } from "./ui-kit";
 
@@ -25,6 +25,7 @@ const PLACEMENTS: Record<BannerPlacement, { title: string; description: string }
 type Draft = Omit<Banner, "id"> & { id?: string };
 
 function BannerDialog({ banner, onClose }: { banner: Draft; onClose: () => void }) {
+  const act = useAdminAction();
   const [draft, setDraft] = useState(banner);
   const set = (changes: Partial<Draft>) => setDraft((d) => ({ ...d, ...changes }));
   return (
@@ -34,7 +35,7 @@ function BannerDialog({ banner, onClose }: { banner: Draft; onClose: () => void 
       onSubmit={async () => {
         if (!draft.image) return void toast.error("Add a banner image.");
         if (!draft.href.startsWith("/")) return void toast.error("The link must be a page on this store, starting with /.");
-        if (await run(() => marketingService.saveBanner(draft), "Banner saved")) onClose();
+        if (await act(() => adminMarketing.saveBanner(draft), "Banner saved")) onClose();
       }}
     >
       <Field label="Headline">{(p) => <Input {...p} required value={draft.title} onChange={(e) => set({ title: e.target.value })} />}</Field>
@@ -60,14 +61,18 @@ function BannerDialog({ banner, onClose }: { banner: Draft; onClose: () => void 
           )}
         </Field>
       )}
-      <ImageUploader label="Image" max={1} images={draft.image ? [draft.image] : []} onChange={(images) => set({ image: images[0] ?? "" })} />
+      <ImageUploader kind="banners" label="Image" max={1} images={draft.image ? [draft.image] : []} onChange={(images) => set({ image: images[0] ?? "" })} />
       <Toggle label="Show on storefront" checked={draft.active} onChange={(active) => set({ active })} />
     </FormDialog>
   );
 }
 
 export function BannerManager({ placement }: { placement: BannerPlacement }) {
-  const { banners } = useDb();
+  return <Load query={useBanners()}>{(banners) => <Banners banners={banners} placement={placement} />}</Load>;
+}
+
+function Banners({ banners, placement }: { banners: Banner[]; placement: BannerPlacement }) {
+  const act = useAdminAction();
   const [editing, setEditing] = useState<Draft | null>(null);
   const list = banners.filter((b) => b.placement === placement).sort((a, b) => a.order - b.order);
   const meta = PLACEMENTS[placement];
@@ -75,7 +80,7 @@ export function BannerManager({ placement }: { placement: BannerPlacement }) {
   const move = (index: number, dir: -1 | 1) => {
     const next = [...list];
     [next[index], next[index + dir]] = [next[index + dir], next[index]];
-    run(() => Promise.all(next.map((b, i) => marketingService.saveBanner({ ...b, order: i + 1 }))));
+    act(() => Promise.all(next.map((b, i) => adminMarketing.saveBanner({ ...b, order: i + 1 }))));
   };
 
   return (
@@ -104,7 +109,7 @@ export function BannerManager({ placement }: { placement: BannerPlacement }) {
               </span>
             </span>
             <div className="flex items-center gap-1">
-              <Switch checked={b.active} onCheckedChange={(active) => run(() => marketingService.saveBanner({ ...b, active }), active ? "Banner shown" : "Banner hidden")} aria-label={`Show ${b.title}`} />
+              <Switch checked={b.active} onCheckedChange={(active) => act(() => adminMarketing.saveBanner({ ...b, active }), active ? "Banner shown" : "Banner hidden")} aria-label={`Show ${b.title}`} />
               <Button variant="ghost" size="icon-sm" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
                 <ArrowUp />
               </Button>
@@ -122,7 +127,7 @@ export function BannerManager({ placement }: { placement: BannerPlacement }) {
                 }
                 title="Delete this banner?"
                 description={b.title}
-                onConfirm={() => run(() => marketingService.removeBanner(b.id), "Banner deleted")}
+                onConfirm={() => act(() => adminMarketing.removeBanner(b.id), "Banner deleted")}
               />
             </div>
           </li>

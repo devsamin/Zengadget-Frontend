@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
 import { SOCIAL_ICONS } from "@/components/shared/social-icons";
-import { DEMO_NOTICE, PAYMENT_LABELS } from "@/constants";
+import { PAYMENT_LABELS } from "@/constants";
 import { usePublicSettings } from "@/hooks/queries/use-storefront";
 import type { PaymentMethod, StoreSettings } from "@/types";
 
@@ -112,7 +112,6 @@ export function Footer() {
             )}
           </ul>
         </div>
-        <p className="container-page pb-6 text-xs text-white/40">{DEMO_NOTICE}</p>
       </div>
     </footer>
   );

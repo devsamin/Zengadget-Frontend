@@ -5,24 +5,21 @@ import Link from "next/link";
 import { useState } from "react";
 import { Confirm } from "@/components/shared/confirm-button";
 import { Field } from "@/components/shared/field";
-import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { OrderItems, OrderTimeline, TotalRows } from "@/components/storefront/order-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ORDER_STATUSES, PAYMENT_LABELS } from "@/constants";
-import { useDb } from "@/hooks/use-store";
-import { customerStats } from "@/lib/analytics";
-import { run } from "@/lib/feedback";
+import { useAdminAction, useAdminCustomer, useAdminCustomers, useAdminOrder, useAdminOrders } from "@/hooks/queries/use-admin";
 import { formatDate, formatDateTime, initials, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { customerService } from "@/services/admin-service";
-import { orderService } from "@/services/order-service";
-import type { Customer, Order, OrderStatus } from "@/types";
+import { adminSales, type AdminCustomer, type AdminOrderRow } from "@/services/api/admin";
+import type { OrderStatus } from "@/types";
 import { type Column, DataTable } from "./data-table";
+import { combine, Load } from "./load";
 import { PageHeader, Panel, SelectBox, StatCard } from "./ui-kit";
 
-const orderColumns: Column<Order>[] = [
+const orderColumns: Column<AdminOrderRow>[] = [
   {
     key: "id",
     header: "Order",
@@ -37,15 +34,15 @@ const orderColumns: Column<Order>[] = [
   {
     key: "customer",
     header: "Customer",
-    sort: (o) => o.shipping.name,
+    sort: (o) => o.customerName,
     cell: (o) => (
       <span className="whitespace-nowrap">
-        <span className="block font-semibold">{o.shipping.name}</span>
-        <span className="text-xs text-muted-foreground">{o.shipping.city}</span>
+        <span className="block font-semibold">{o.customerName}</span>
+        <span className="text-xs text-muted-foreground">{o.city}</span>
       </span>
     ),
   },
-  { key: "items", header: "Items", align: "right", cell: (o) => o.items.reduce((s, i) => s + i.qty, 0) },
+  { key: "items", header: "Items", align: "right", cell: (o) => o.itemCount },
   { key: "total", header: "Total", align: "right", sort: (o) => o.total, cell: (o) => <span className="font-bold">{money(o.total)}</span> },
   {
     key: "payment",
@@ -73,7 +70,10 @@ const orderColumns: Column<Order>[] = [
 ];
 
 export function OrdersAdmin() {
-  const { orders } = useDb();
+  return <Load query={useAdminOrders()}>{(orders) => <Orders orders={orders} />}</Load>;
+}
+
+function Orders({ orders }: { orders: AdminOrderRow[] }) {
   const [status, setStatus] = useState<OrderStatus | "All">("All");
   const sorted = [...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const rows = status === "All" ? sorted : sorted.filter((o) => o.status === status);
@@ -100,7 +100,7 @@ export function OrdersAdmin() {
         rows={rows}
         columns={orderColumns}
         rowKey={(o) => o.id}
-        searchText={(o) => `${o.id} ${o.shipping.name} ${o.shipping.phone} ${o.shipping.city}`}
+        searchText={(o) => `${o.id} ${o.customerName} ${o.phone} ${o.city}`}
         searchPlaceholder="Search order number, customer or phone"
         emptyTitle={`No ${status.toLowerCase()} orders`}
       />
@@ -108,15 +108,22 @@ export function OrdersAdmin() {
   );
 }
 
+type OrderDetail = Awaited<ReturnType<typeof adminSales.order>>;
+
 export function OrderDetailAdmin({ id }: { id: string }) {
-  const { orders, customers } = useDb();
+  return (
+    <Load query={useAdminOrder(id)} notFound={{ icon: PackageSearch, title: "Order not found", action: { label: "Back to orders", href: "/admin/orders" } }}>
+      {(order) => <OrderPanel key={order.id} order={order} />}
+    </Load>
+  );
+}
+
+function OrderPanel({ order }: { order: OrderDetail }) {
+  const act = useAdminAction();
   const [note, setNote] = useState("");
-  const order = orders.find((o) => o.id === id);
-  if (!order) return <EmptyState icon={PackageSearch} title="Order not found" action={{ label: "Back to orders", href: "/admin/orders" }} />;
-  const customer = customers.find((c) => c.id === order.customerId);
 
   const update = async (status: OrderStatus) => {
-    if (await run(() => orderService.setStatus(order.id, status, note.trim()), `Order marked ${status.toLowerCase()}`)) setNote("");
+    if (await act(() => adminSales.setStatus(order.id, status, note.trim()), `Order marked ${status.toLowerCase()}`)) setNote("");
   };
 
   return (
@@ -161,7 +168,7 @@ export function OrderDetailAdmin({ id }: { id: string }) {
             <div className="space-y-3">
               <Field label="Note (optional)">{(p) => <Input {...p} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Courier tracking number" />}</Field>
               <Field label="Status">
-                {(p) => <SelectBox {...p} value={order.status} onChange={(v) => update(v as OrderStatus)} options={ORDER_STATUSES.map((s) => ({ value: s, label: s }))} />}
+                {(p) => <SelectBox {...p} value={order.status} onChange={(v) => v !== order.status && update(v as OrderStatus)} options={[order.status, ...order.allowedStatuses].map((s) => ({ value: s, label: s }))} />}
               </Field>
             </div>
           </Panel>
@@ -177,11 +184,9 @@ export function OrderDetailAdmin({ id }: { id: string }) {
                 </li>
               )}
             </ul>
-            {customer && (
-              <Link href={`/admin/customers/${customer.id}`} className="mt-3 inline-block text-sm font-semibold text-brand-ink hover:underline">
-                View profile
-              </Link>
-            )}
+            <Link href={`/admin/customers/${order.customerId}`} className="mt-3 inline-block text-sm font-semibold text-brand-ink hover:underline">
+              View profile
+            </Link>
           </Panel>
           <Panel title="Shipping">
             <p className="flex gap-2 text-sm text-muted-foreground">
@@ -193,7 +198,6 @@ export function OrderDetailAdmin({ id }: { id: string }) {
           <Panel title="Payment">
             <p className="text-sm">{PAYMENT_LABELS[order.paymentMethod]}</p>
             <p className={cn("text-sm font-bold", order.paid ? "text-emerald-700" : "text-amber-700")}>{order.paid ? "Paid" : "Payment pending"}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Demo data: no real payment exists.</p>
           </Panel>
         </div>
       </div>
@@ -202,12 +206,13 @@ export function OrderDetailAdmin({ id }: { id: string }) {
 }
 
 export function CustomersAdmin() {
-  const { customers, orders } = useDb();
-  const stats = customerStats(orders);
-  const of = (c: Customer) => stats.get(c.id) ?? { orders: 0, spent: 0, last: "" };
-  const rows = [...customers].sort((a, b) => of(b).spent - of(a).spent);
+  return <Load query={useAdminCustomers()}>{(customers) => <Customers customers={customers} />}</Load>;
+}
 
-  const columns: Column<Customer>[] = [
+function Customers({ customers }: { customers: AdminCustomer[] }) {
+  const rows = [...customers].sort((a, b) => b.totalSpent - a.totalSpent);
+
+  const columns: Column<AdminCustomer>[] = [
     {
       key: "name",
       header: "Customer",
@@ -219,7 +224,7 @@ export function CustomersAdmin() {
             <Link href={`/admin/customers/${c.id}`} className="block font-semibold hover:text-brand-ink">
               {c.name}
             </Link>
-            <span className="text-xs text-muted-foreground">{c.city}</span>
+            <span className="text-xs text-muted-foreground">{c.isGuest ? [c.city, "Guest"].filter(Boolean).join(" · ") : c.city}</span>
           </span>
         </div>
       ),
@@ -234,8 +239,8 @@ export function CustomersAdmin() {
         </span>
       ),
     },
-    { key: "orders", header: "Orders", align: "right", sort: (c) => of(c).orders, cell: (c) => of(c).orders },
-    { key: "spent", header: "Total spent", align: "right", sort: (c) => of(c).spent, cell: (c) => <span className="font-bold">{money(of(c).spent)}</span> },
+    { key: "orders", header: "Orders", align: "right", sort: (c) => c.ordersCount, cell: (c) => c.ordersCount },
+    { key: "spent", header: "Total spent", align: "right", sort: (c) => c.totalSpent, cell: (c) => <span className="font-bold">{money(c.totalSpent)}</span> },
     { key: "joined", header: "Joined", sort: (c) => c.joinedAt, cell: (c) => <span className="whitespace-nowrap">{formatDate(c.joinedAt)}</span> },
     { key: "status", header: "Status", sort: (c) => c.status, cell: (c) => <StatusBadge status={c.status} /> },
     {
@@ -261,19 +266,26 @@ export function CustomersAdmin() {
 }
 
 export function CustomerDetailAdmin({ id }: { id: string }) {
-  const { customers, orders } = useDb();
-  const customer = customers.find((c) => c.id === id);
-  if (!customer) return <EmptyState icon={UserX} title="Customer not found" action={{ label: "Back to customers", href: "/admin/customers" }} />;
-  const theirs = orders.filter((o) => o.customerId === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const stats = customerStats(theirs).get(id) ?? { orders: 0, spent: 0, last: "" };
+  const query = combine(useAdminCustomer(id), useAdminOrders({ customer: id }));
+  return (
+    <Load query={query} notFound={{ icon: UserX, title: "Customer not found", action: { label: "Back to customers", href: "/admin/customers" } }}>
+      {([customer, orders]) => <CustomerPanel customer={customer} orders={orders} />}
+    </Load>
+  );
+}
+
+function CustomerPanel({ customer, orders }: { customer: AdminCustomer; orders: AdminOrderRow[] }) {
+  const act = useAdminAction();
   const blocked = customer.status === "blocked";
+  const setStatus = (status: AdminCustomer["status"]) =>
+    act(() => adminSales.setCustomerStatus(customer.id, status), status === "blocked" ? "Customer blocked" : "Customer unblocked");
 
   return (
     <>
       <PageHeader title={customer.name} description={`Customer since ${formatDate(customer.joinedAt)}`}>
         <StatusBadge status={customer.status} className="self-center px-3 py-1 text-sm" />
         {blocked ? (
-          <Button variant="outline" className="h-10" onClick={() => run(() => customerService.setStatus(id, "active"), "Customer unblocked")}>
+          <Button variant="outline" className="h-10" onClick={() => setStatus("active")}>
             <ShieldCheck /> Unblock
           </Button>
         ) : (
@@ -286,15 +298,15 @@ export function CustomerDetailAdmin({ id }: { id: string }) {
             title={`Block ${customer.name}?`}
             description="They will not be able to sign in or place new orders."
             confirmLabel="Block customer"
-            onConfirm={() => run(() => customerService.setStatus(id, "blocked"), "Customer blocked")}
+            onConfirm={() => setStatus("blocked")}
           />
         )}
       </PageHeader>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Total spent" value={money(stats.spent)} icon={ShieldCheck} />
-        <StatCard label="Orders" value={String(stats.orders)} icon={PackageSearch} />
-        <StatCard label="Average order" value={money(stats.orders ? stats.spent / stats.orders : 0)} icon={Eye} />
-        <StatCard label="Last order" value={stats.last ? formatDate(stats.last) : "Never"} icon={Mail} />
+        <StatCard label="Total spent" value={money(customer.totalSpent)} icon={ShieldCheck} />
+        <StatCard label="Orders" value={String(customer.ordersCount)} icon={PackageSearch} />
+        <StatCard label="Average order" value={money(customer.ordersCount ? customer.totalSpent / customer.ordersCount : 0)} icon={Eye} />
+        <StatCard label="Last order" value={customer.lastOrderAt ? formatDate(customer.lastOrderAt) : "Never"} icon={Mail} />
       </div>
       <div className="mt-4 grid gap-4 xl:grid-cols-[20rem_1fr]">
         <Panel title="Contact information" className="self-start">
@@ -312,7 +324,7 @@ export function CustomerDetailAdmin({ id }: { id: string }) {
         </Panel>
         <div className="min-w-0">
           <h2 className="mb-2 font-bold">Order history</h2>
-          <DataTable rows={theirs} columns={orderColumns.filter((c) => c.key !== "customer")} rowKey={(o) => o.id} emptyTitle="No orders yet" pageSize={8} />
+          <DataTable rows={orders} columns={orderColumns.filter((c) => c.key !== "customer")} rowKey={(o) => o.id} emptyTitle="No orders yet" pageSize={8} />
         </div>
       </div>
     </>

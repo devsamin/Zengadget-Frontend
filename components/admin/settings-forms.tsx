@@ -6,58 +6,70 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PAYMENT_LABELS } from "@/constants";
-import { useDb } from "@/hooks/use-store";
-import { run } from "@/lib/feedback";
+import { useAdminAction, useAdminSettings } from "@/hooks/queries/use-admin";
 import { isEmail } from "@/lib/validate";
-import { contentService } from "@/services/admin-service";
+import { adminContent } from "@/services/api/admin";
 import type { PaymentMethod, StoreSettings } from "@/types";
+import { useRole } from "./access";
+import { Load } from "./load";
 import { ImageUploader, NumberInput, Panel, Toggle } from "./ui-kit";
 
 /** Local draft of the settings with a submit handler that validates then saves. */
-function useSettingsForm(success: string, validate?: (draft: StoreSettings) => string | null) {
-  const { settings } = useDb();
+function useSettingsForm(settings: StoreSettings, success: string, validate?: (draft: StoreSettings) => string | null) {
+  const act = useAdminAction();
   const [draft, setDraft] = useState(settings);
   const set = (changes: Partial<StoreSettings>) => setDraft((d) => ({ ...d, ...changes }));
   const submit = (keys: (keyof StoreSettings)[]) => (e: React.FormEvent) => {
     e.preventDefault();
-    run(async () => {
+    act(async () => {
       const problem = validate?.(draft);
       if (problem) throw new Error(problem);
       // Save only this form's fields so other tabs' edits are not overwritten.
-      await contentService.saveSettings(Object.fromEntries(keys.map((k) => [k, draft[k]])));
+      await adminContent.saveSettings(Object.fromEntries(keys.map((k) => [k, draft[k]])));
     }, success);
   };
   return { draft, set, submit };
 }
 
+/** Each form starts from the saved settings, so it renders only once they have loaded. */
+function withSettings(Form: (props: { settings: StoreSettings }) => React.ReactNode) {
+  return function SettingsLoader() {
+    return <Load query={useAdminSettings()}>{(settings) => <Form settings={settings} />}</Load>;
+  };
+}
+
 function SettingsForm({ title, description, onSubmit, children }: { title: string; description?: string; onSubmit: (e: React.FormEvent) => void; children: React.ReactNode }) {
+  const isAdmin = useRole()("admin");
   return (
     <Panel title={title} description={description}>
-      <form onSubmit={onSubmit} className="max-w-2xl space-y-4">
-        {children}
-        <Button type="submit">Save changes</Button>
+      <form onSubmit={onSubmit} className="max-w-2xl">
+        <fieldset disabled={!isAdmin} className="space-y-4">
+          {children}
+          <Button type="submit">Save changes</Button>
+        </fieldset>
+        {!isAdmin && <p className="mt-3 text-xs text-muted-foreground">Only an admin can change store settings.</p>}
       </form>
     </Panel>
   );
 }
 
-export function GeneralForm() {
-  const { draft, set, submit } = useSettingsForm("Store details saved", (d) => (d.storeName.trim().length < 2 ? "Enter a store name." : null));
+export const GeneralForm = withSettings(function GeneralForm({ settings }) {
+  const { draft, set, submit } = useSettingsForm(settings, "Store details saved", (d) => (d.storeName.trim().length < 2 ? "Enter a store name." : null));
   return (
     <SettingsForm title="Store identity" onSubmit={submit(["storeName", "tagline", "logo"])}>
       <Field label="Store name">{(p) => <Input {...p} required value={draft.storeName} onChange={(e) => set({ storeName: e.target.value })} />}</Field>
       <Field label="Tagline">{(p) => <Input {...p} value={draft.tagline} onChange={(e) => set({ tagline: e.target.value })} />}</Field>
-      <ImageUploader label="Logo" max={1} images={draft.logo ? [draft.logo] : []} onChange={(images) => set({ logo: images[0] ?? "" })} />
+      <ImageUploader kind="settings" label="Logo" max={1} images={draft.logo ? [draft.logo] : []} onChange={(images) => set({ logo: images[0] ?? "" })} />
       <p className="text-xs text-muted-foreground">Upload a file to replace the built-in ZenGadget logo.</p>
       <Field label="Currency" hint="This store is priced in Bangladeshi Taka.">
         {(p) => <Input {...p} value="BDT (৳)" readOnly disabled />}
       </Field>
     </SettingsForm>
   );
-}
+});
 
-export function ContactForm() {
-  const { draft, set, submit } = useSettingsForm("Contact details saved", (d) => (!isEmail(d.email) ? "Enter a valid email address." : null));
+export const ContactForm = withSettings(function ContactForm({ settings }) {
+  const { draft, set, submit } = useSettingsForm(settings, "Contact details saved", (d) => (!isEmail(d.email) ? "Enter a valid email address." : null));
   return (
     <SettingsForm title="Contact information" description="Shown in the header, footer and contact page." onSubmit={submit(["email", "phone", "whatsapp", "address", "hours"])}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -71,10 +83,10 @@ export function ContactForm() {
       <Field label="Address">{(p) => <Textarea {...p} rows={2} value={draft.address} onChange={(e) => set({ address: e.target.value })} />}</Field>
     </SettingsForm>
   );
-}
+});
 
-export function SocialForm() {
-  const { draft, set, submit } = useSettingsForm("Social links saved", (d) =>
+export const SocialForm = withSettings(function SocialForm({ settings }) {
+  const { draft, set, submit } = useSettingsForm(settings, "Social links saved", (d) =>
     Object.values(d.social).some((v) => v && !v.startsWith("https://")) ? "Social links must start with https://" : null,
   );
   return (
@@ -88,10 +100,10 @@ export function SocialForm() {
       </div>
     </SettingsForm>
   );
-}
+});
 
-export function DeliveryForm() {
-  const { draft, set, submit } = useSettingsForm("Delivery charges saved");
+export const DeliveryForm = withSettings(function DeliveryForm({ settings }) {
+  const { draft, set, submit } = useSettingsForm(settings, "Delivery charges saved");
   const update = (key: keyof StoreSettings["delivery"], value: number | null) => set({ delivery: { ...draft.delivery, [key]: value ?? 0 } });
   return (
     <SettingsForm title="Delivery charges" onSubmit={submit(["delivery"])}>
@@ -104,21 +116,21 @@ export function DeliveryForm() {
       </div>
     </SettingsForm>
   );
-}
+});
 
-export function PaymentForm() {
-  const { draft, set, submit } = useSettingsForm("Payment methods saved", (d) => (Object.values(d.payments).some(Boolean) ? null : "Keep at least one payment method on."));
+export const PaymentForm = withSettings(function PaymentForm({ settings }) {
+  const { draft, set, submit } = useSettingsForm(settings, "Payment methods saved", (d) => (Object.values(d.payments).some(Boolean) ? null : "Keep at least one payment method on."));
   return (
-    <SettingsForm title="Payment method display" description="Controls what checkout and the footer show. No payment gateway is connected." onSubmit={submit(["payments"])}>
+    <SettingsForm title="Payment method display" description="Controls which methods checkout offers and the footer shows." onSubmit={submit(["payments"])}>
       {(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((m) => (
         <Toggle key={m} label={PAYMENT_LABELS[m]} checked={draft.payments[m]} onChange={(v) => set({ payments: { ...draft.payments, [m]: v } })} />
       ))}
     </SettingsForm>
   );
-}
+});
 
-export function PolicyForm() {
-  const { draft, set, submit } = useSettingsForm("Policies saved");
+export const PolicyForm = withSettings(function PolicyForm({ settings }) {
+  const { draft, set, submit } = useSettingsForm(settings, "Policies saved");
   const fields = [
     ["returnPolicy", "Return policy"],
     ["refundPolicy", "Refund policy"],
@@ -134,13 +146,13 @@ export function PolicyForm() {
       ))}
     </SettingsForm>
   );
-}
+});
 
-export function SeoForm() {
-  const { draft, set, submit } = useSettingsForm("SEO settings saved", (d) => (!d.seo.title.trim() ? "Enter a page title." : null));
+export const SeoForm = withSettings(function SeoForm({ settings }) {
+  const { draft, set, submit } = useSettingsForm(settings, "SEO settings saved", (d) => (!d.seo.title.trim() ? "Enter a page title." : null));
   const update = (changes: Partial<StoreSettings["seo"]>) => set({ seo: { ...draft.seo, ...changes } });
   return (
-    <SettingsForm title="Search engine settings" description="In this demo these apply in your browser only; a backend would render them for search engines." onSubmit={submit(["seo"])}>
+    <SettingsForm title="Search engine settings" description="Used for the homepage title and search engine descriptions." onSubmit={submit(["seo"])}>
       <Field label="Homepage title" hint={`${draft.seo.title.length}/60 characters`}>
         {(p) => <Input {...p} value={draft.seo.title} onChange={(e) => update({ title: e.target.value })} />}
       </Field>
@@ -154,10 +166,10 @@ export function SeoForm() {
       </div>
     </SettingsForm>
   );
-}
+});
 
-export function ProfileForm() {
-  const { draft, set, submit } = useSettingsForm("Profile saved", (d) => (!d.admin.name.trim() || !isEmail(d.admin.email) ? "Enter a name and a valid email." : null));
+export const ProfileForm = withSettings(function ProfileForm({ settings }) {
+  const { draft, set, submit } = useSettingsForm(settings, "Profile saved", (d) => (!d.admin.name.trim() || !isEmail(d.admin.email) ? "Enter a name and a valid email." : null));
   return (
     <SettingsForm title="Admin profile" onSubmit={submit(["admin"])}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -167,4 +179,4 @@ export function ProfileForm() {
       </div>
     </SettingsForm>
   );
-}
+});

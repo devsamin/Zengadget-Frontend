@@ -4,11 +4,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, MessageCircle, PackageX, RotateCcw, ShieldCheck, Star, Truck, ZoomIn } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { PageLoader } from "@/components/shared/brand-loader";
 import { Crumbs } from "@/components/shared/crumbs";
 import { ProductImage } from "@/components/shared/product-image";
 import { RatingSummary, Stars } from "@/components/shared/rating";
 import { SectionHeading } from "@/components/shared/section-heading";
-import { EmptyState, PageSkeleton } from "@/components/shared/states";
+import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -205,7 +206,7 @@ export function ProductDetail({ slug }: { slug: string }) {
   const { data: settings } = useStoreSettings();
   const [tab, setTab] = useState("description");
 
-  if (isPending) return <PageSkeleton />;
+  if (isPending) return <PageLoader />;
   if (isError || !product) {
     return (
       <div className="container-page py-10">

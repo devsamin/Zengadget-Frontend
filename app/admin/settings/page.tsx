@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SettingsAdmin } from "@/components/admin/settings-view";
-import { PageSkeleton } from "@/components/shared/states";
+import { PageLoader } from "@/components/shared/brand-loader";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default function SettingsPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageLoader />}>
       <SettingsAdmin />
     </Suspense>
   );

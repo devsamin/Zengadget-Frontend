@@ -4,12 +4,14 @@ import { Heart, LayoutDashboard, LogOut, Package, PackageSearch, User } from "lu
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { PageLoader } from "@/components/shared/brand-loader";
 import { Field } from "@/components/shared/field";
-import { EmptyState, PageSkeleton } from "@/components/shared/states";
+import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { CITIES } from "@/constants";
 import { useCancelOrder, useOrder, useOrders } from "@/hooks/queries/use-orders";
@@ -36,7 +38,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { isLoading, logout } = useAuth();
   const customer = useCurrentCustomer();
-  if (isLoading) return <PageSkeleton />;
+  if (isLoading) return <PageLoader />;
   if (!customer) {
     return (
       <div className="container-page py-10">
@@ -121,7 +123,7 @@ export function AccountOverview() {
       </dl>
       <section>
         <h2 className="mb-3 font-bold">Recent orders</h2>
-        {isPending ? <PageSkeleton /> : <OrderList orders={orders.slice(0, 3)} />}
+        {isPending ? <Skeleton className="h-40 w-full rounded-2xl" /> : <OrderList orders={orders.slice(0, 3)} />}
       </section>
     </div>
   );
@@ -129,7 +131,7 @@ export function AccountOverview() {
 
 export function AccountOrders() {
   const { data, isPending } = useOrders(1);
-  if (isPending) return <PageSkeleton />;
+  if (isPending) return <PageLoader />;
   return (
     <div>
       <h1 className="mb-4 text-2xl font-extrabold">Order history</h1>
@@ -141,7 +143,7 @@ export function AccountOrders() {
 export function AccountOrderDetail({ id }: { id: string }) {
   const { data: order, isPending, isError } = useOrder(id);
   const cancel = useCancelOrder();
-  if (isPending) return <PageSkeleton />;
+  if (isPending) return <PageLoader />;
   if (isError || !order) return <EmptyState icon={PackageSearch} title="Order not found" action={{ label: "Back to orders", href: "/account/orders" }} />;
   return (
     <div className="space-y-4">
@@ -223,6 +225,41 @@ function ProfileForm({ customer }: { customer: Customer }) {
   );
 }
 
+const NO_PASSWORDS = { currentPassword: "", newPassword: "", newPasswordConfirm: "" };
+
+function PasswordForm() {
+  const [form, setForm] = useState(NO_PASSWORDS);
+  const [busy, setBusy] = useState(false);
+  const fields = [
+    ["currentPassword", "Current password", "current-password"],
+    ["newPassword", "New password", "new-password"],
+    ["newPasswordConfirm", "Confirm new password", "new-password"],
+  ] as const;
+  return (
+    <form
+      className="grid gap-4 rounded-2xl border p-5 sm:grid-cols-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        // The API checks the rules (length, common passwords, match) and signs out other devices.
+        if (await run(() => authApi.changePassword(form), "Password changed")) setForm(NO_PASSWORDS);
+        setBusy(false);
+      }}
+    >
+      {fields.map(([key, label, autoComplete]) => (
+        <Field key={key} label={label}>
+          {(p) => <Input {...p} type="password" required autoComplete={autoComplete} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />}
+        </Field>
+      ))}
+      <div className="sm:col-span-3">
+        <Button type="submit" size="lg" disabled={busy}>
+          {busy ? "Saving…" : "Change password"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function AccountProfile() {
   const customer = useCurrentCustomer();
   if (!customer) return null;
@@ -230,6 +267,8 @@ export function AccountProfile() {
     <div>
       <h1 className="mb-4 text-2xl font-extrabold">Profile</h1>
       <ProfileForm key={customer.id} customer={customer} />
+      <h2 className="mt-8 mb-4 text-xl font-extrabold">Change password</h2>
+      <PasswordForm />
     </div>
   );
 }

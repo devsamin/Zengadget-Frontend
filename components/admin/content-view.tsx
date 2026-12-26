@@ -9,23 +9,22 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { useDb } from "@/hooks/use-store";
-import { run } from "@/lib/feedback";
-import { contentService } from "@/services/admin-service";
-import { productService } from "@/services/catalog-service";
+import { useAdminAction, useAdminProducts, useSiteContent } from "@/hooks/queries/use-admin";
+import { adminCatalog, adminContent, type AdminProduct } from "@/services/api/admin";
 import { BannerManager } from "./banner-manager";
 import { type Column, DataTable } from "./data-table";
 import { HomeSectionsManager } from "./home-sections-manager";
+import { Load } from "./load";
 import { ContactForm, SocialForm } from "./settings-forms";
 import { PageHeader, Panel, Toggle } from "./ui-kit";
-import type { Product } from "@/types";
+import type { SiteContent } from "@/types";
 
-function Collections() {
-  const { products } = useDb();
-  const toggle = (p: Product, key: "featured" | "newArrival" | "bestSeller", label: string) => (
-    <Switch checked={p[key]} onCheckedChange={(v) => run(() => productService.patch(p.id, { [key]: v }), `${v ? "Added to" : "Removed from"} ${label}`)} aria-label={`${label}: ${p.name}`} />
+function Collections({ products }: { products: AdminProduct[] }) {
+  const act = useAdminAction();
+  const toggle = (p: AdminProduct, key: "featured" | "newArrival" | "bestSeller", label: string) => (
+    <Switch checked={p[key]} onCheckedChange={(v) => act(() => adminCatalog.saveProduct({ [key]: v }, p.id), `${v ? "Added to" : "Removed from"} ${label}`)} aria-label={`${label}: ${p.name}`} />
   );
-  const columns: Column<Product>[] = [
+  const columns: Column<AdminProduct>[] = [
     {
       key: "name",
       header: "Product",
@@ -59,8 +58,8 @@ function Collections() {
   );
 }
 
-function Announcement() {
-  const { content } = useDb();
+function Announcement({ content }: { content: Pick<SiteContent, "announcement"> }) {
+  const act = useAdminAction();
   const [active, setActive] = useState(content.announcement.active);
   const [messages, setMessages] = useState(content.announcement.messages.join("\n"));
   return (
@@ -69,7 +68,7 @@ function Announcement() {
         className="max-w-xl space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => contentService.saveContent({ announcement: { active, messages: messages.split("\n").map((m) => m.trim()).filter(Boolean) } }), "Announcement updated");
+          act(() => adminContent.saveContent({ announcement: { active, messages: messages.split("\n").map((m) => m.trim()).filter(Boolean) } }), "Announcement updated");
         }}
       >
         <Toggle label="Show announcement bar" checked={active} onChange={setActive} />
@@ -82,8 +81,8 @@ function Announcement() {
   );
 }
 
-function FooterEditor() {
-  const { content } = useDb();
+function FooterEditor({ content }: { content: Pick<SiteContent, "footer"> }) {
+  const act = useAdminAction();
   const [footer, setFooter] = useState(content.footer);
   const setColumn = (index: number, changes: Partial<(typeof footer.columns)[number]>) =>
     setFooter((f) => ({ ...f, columns: f.columns.map((c, i) => (i === index ? { ...c, ...changes } : c)) }));
@@ -94,11 +93,11 @@ function FooterEditor() {
       onSubmit={(e) => {
         e.preventDefault();
         const columns = footer.columns.map((c) => ({ ...c, links: c.links.filter((l) => l.label.trim() && l.href.trim()) }));
-        run(async () => {
+        act(async () => {
           if (columns.some((c) => c.links.some((l) => !l.href.startsWith("/") && !l.href.startsWith("https://")))) {
             throw new Error("Links must start with / or https://");
           }
-          await contentService.saveContent({ footer: { ...footer, columns } });
+          await adminContent.saveContent({ footer: { ...footer, columns } });
         }, "Footer updated");
       }}
     >
@@ -148,6 +147,8 @@ const TABS = [
 ];
 
 export function ContentAdmin() {
+  const content = useSiteContent();
+  const products = useAdminProducts();
   return (
     <>
       <PageHeader title="Website content" description="Everything here updates the storefront straight away." />
@@ -167,16 +168,16 @@ export function ContentAdmin() {
           <BannerManager placement="wide" />
         </TabsContent>
         <TabsContent value="collections">
-          <Collections />
+          <Load query={products}>{(data) => <Collections products={data} />}</Load>
         </TabsContent>
         <TabsContent value="sections">
           <HomeSectionsManager />
         </TabsContent>
         <TabsContent value="announcement">
-          <Announcement />
+          <Load query={content}>{(data) => <Announcement content={data} />}</Load>
         </TabsContent>
         <TabsContent value="footer">
-          <FooterEditor />
+          <Load query={content}>{(data) => <FooterEditor content={data} />}</Load>
         </TabsContent>
         <TabsContent value="contact" className="space-y-4">
           <ContactForm />

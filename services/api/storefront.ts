@@ -24,6 +24,14 @@ export const storefrontApi = {
   home(): Promise<ApiHomePage> {
     return apiRequest<ApiHomePage>("/storefront/home/", { auth: false });
   },
+
+  subscribe(email: string) {
+    return apiRequest("/newsletter/subscribe/", { method: "POST", body: { email }, auth: false });
+  },
+
+  contact(message: { name: string; email: string; message: string }) {
+    return apiRequest("/contact/", { method: "POST", body: message, auth: false });
+  },
 };
 
 // --- Home page payload --------------------------------------------------------
@@ -59,7 +67,7 @@ export interface ApiHomeSection {
   type: string;
   title: string;
   categoryId: number | null;
-  active: boolean;
+  active?: boolean;
   products?: ApiProductCard[];
   categories?: ApiCategory[];
   brands?: ApiBrand[];

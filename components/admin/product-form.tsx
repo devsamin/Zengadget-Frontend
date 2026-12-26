@@ -6,15 +6,17 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/shared/field";
-import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useDb } from "@/hooks/use-store";
+import { useAdminAction, useAdminBrands, useAdminCategories, useAdminProduct } from "@/hooks/queries/use-admin";
 import { money, slugify, uid } from "@/lib/format";
 import { type Errors, focusFirstError } from "@/lib/validate";
-import { type ProductInput, productService } from "@/services/catalog-service";
+import type { BrandWithCount, CategoryWithCount } from "@/lib/api/catalog-types";
+import { adminCatalog, type AdminProduct } from "@/services/api/admin";
 import type { Product, ProductStatus } from "@/types";
+import type { ProductInput } from "@/types/admin";
+import { combine, Load } from "./load";
 import { ImageUploader, NumberInput, PageHeader, Panel, SelectBox, Toggle } from "./ui-kit";
 
 type Draft = Omit<ProductInput, "regularPrice" | "costPrice" | "stock" | "features"> & {
@@ -48,11 +50,15 @@ const blank: Draft = {
   newArrival: true,
 };
 
-const toDraft = (p: Product): Draft => ({ ...p, features: p.features.join("\n") });
+/** Only the editable fields: the API returns computed ones (price, rating…) as well. */
+const toDraft = (p: Product): Draft => ({
+  ...(Object.fromEntries(Object.keys(blank).map((key) => [key, p[key as keyof Product]])) as unknown as Draft),
+  features: p.features.join("\n"),
+});
 
-function Form({ product }: { product?: Product }) {
+function Form({ product, brands, categories }: { product?: AdminProduct; brands: BrandWithCount[]; categories: CategoryWithCount[] }) {
   const router = useRouter();
-  const { brands, categories } = useDb();
+  const act = useAdminAction();
   const [draft, setDraft] = useState<Draft>(() => (product ? toDraft(product) : blank));
   const [errors, setErrors] = useState<Errors<Draft>>({});
   const [busy, setBusy] = useState(false);
@@ -98,25 +104,26 @@ function Form({ product }: { product?: Product }) {
     }
 
     setBusy(true);
-    try {
-      const saved = await productService.save({
-        ...draft,
-        id: product?.id,
-        name: draft.name.trim(),
-        sku: draft.sku.trim(),
-        regularPrice: draft.regularPrice!,
-        costPrice: draft.costPrice ?? 0,
-        stock: draft.stock ?? 0,
-        variantLabel: hasVariants ? draft.variantLabel.trim() : "",
-        features: draft.features.split("\n").map((f) => f.trim()).filter(Boolean),
-        specifications: draft.specifications.filter((s) => s.label.trim() && s.value.trim()),
-      });
-      toast.success(product ? "Product updated" : "Product added", { description: saved.name });
-      router.push("/admin/products");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save the product.");
-      setBusy(false);
-    }
+    const ok = await act(
+      () =>
+        adminCatalog.saveProduct(
+          {
+            ...draft,
+            name: draft.name.trim(),
+            sku: draft.sku.trim(),
+            regularPrice: draft.regularPrice!,
+            costPrice: draft.costPrice ?? 0,
+            stock: draft.stock ?? 0,
+            variantLabel: hasVariants ? draft.variantLabel.trim() : "",
+            features: draft.features.split("\n").map((f) => f.trim()).filter(Boolean),
+            specifications: draft.specifications.filter((s) => s.label.trim() && s.value.trim()),
+          },
+          product?.id,
+        ),
+      product ? "Product updated" : "Product added",
+    );
+    if (ok) router.push("/admin/products");
+    else setBusy(false);
   };
 
   return (
@@ -174,9 +181,9 @@ function Form({ product }: { product?: Product }) {
             </div>
           </Panel>
 
-          <Panel title="Images" description="The first image is the cover. Uploads are resized and kept in this browser.">
+          <Panel title="Images" description="The first image is the cover. Images are uploaded as soon as you pick them.">
             <div aria-invalid={Boolean(errors.images)} tabIndex={errors.images ? -1 : undefined}>
-              <ImageUploader label="Product images" images={draft.images} onChange={(images) => set("images", images)} />
+              <ImageUploader kind="products" label="Product images" images={draft.images} onChange={(images) => set("images", images)} />
             </div>
             {errors.images && <p className="mt-2 text-xs font-medium text-destructive">{errors.images}</p>}
           </Panel>
@@ -317,8 +324,19 @@ function Form({ product }: { product?: Product }) {
 }
 
 export function ProductFormView({ id }: { id?: string }) {
-  const { products } = useDb();
-  const product = products.find((p) => p.id === id);
-  if (id && !product) return <EmptyState icon={PackageX} title="Product not found" action={{ label: "Back to products", href: "/admin/products" }} />;
-  return <Form key={id ?? "new"} product={product} />;
+  const lists = combine(useAdminBrands(), useAdminCategories());
+  const product = useAdminProduct(id);
+  return (
+    <Load query={lists}>
+      {([brands, categories]) =>
+        id ? (
+          <Load query={product} notFound={{ icon: PackageX, title: "Product not found", action: { label: "Back to products", href: "/admin/products" } }}>
+            {(data) => <Form key={id} product={data} brands={brands} categories={categories} />}
+          </Load>
+        ) : (
+          <Form key="new" brands={brands} categories={categories} />
+        )
+      }
+    </Load>
+  );
 }

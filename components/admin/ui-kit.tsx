@@ -7,8 +7,9 @@ import { ProductImage } from "@/components/shared/product-image";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { readImage } from "@/lib/image";
+import { getApiErrorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
+import { adminCatalog } from "@/services/api/admin";
 
 export function PageHeader({ title, description, children }: { title: string; description?: string; children?: React.ReactNode }) {
   return (
@@ -112,8 +113,13 @@ export function NumberInput({ value, onChange, ...props }: Omit<React.ComponentP
   return <Input {...props} type="number" inputMode="numeric" min={0} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Math.max(0, Number(e.target.value)))} />;
 }
 
-/** Upload (stored as a compressed data URL) or paste a path/URL already bundled. */
-export function ImageUploader({ images, onChange, max = 6, label = "Images" }: { images: string[]; onChange: (images: string[]) => void; max?: number; label?: string }) {
+async function uploadImage(file: File, kind: Parameters<typeof adminCatalog.upload>[1]) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error("Use a PNG, JPG or WebP image.");
+  if (file.size > 8 * 1024 * 1024) throw new Error("Images must be under 8 MB.");
+  return adminCatalog.upload(file, kind);
+}
+
+export function ImageUploader({ images, onChange, kind, max = 6, label = "Images" }: { images: string[]; onChange: (images: string[]) => void; kind: Parameters<typeof adminCatalog.upload>[1]; max?: number; label?: string }) {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
 
@@ -123,10 +129,10 @@ export function ImageUploader({ images, onChange, max = 6, label = "Images" }: {
     try {
       const picked = [...files].slice(0, max === 1 ? 1 : max - images.length);
       if (!picked.length) throw new Error(`You can add up to ${max} images.`);
-      const next = await Promise.all(picked.map((f) => readImage(f)));
+      const next = await Promise.all(picked.map((f) => uploadImage(f, kind)));
       onChange(max === 1 ? next : [...images, ...next]);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not read that image.");
+      toast.error(getApiErrorMessage(error, "Could not upload that image."));
     } finally {
       setBusy(false);
     }
@@ -168,7 +174,7 @@ export function ImageUploader({ images, onChange, max = 6, label = "Images" }: {
           >
             <span>
               <ImagePlus className="mx-auto mb-1 size-5" />
-              {busy ? "Reading…" : max === 1 && images.length ? "Replace" : "Upload"}
+              {busy ? "Uploading…" : max === 1 && images.length ? "Replace" : "Upload"}
             </span>
             <input
               type="file"

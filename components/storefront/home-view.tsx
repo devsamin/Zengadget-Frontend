@@ -4,10 +4,11 @@ import { BadgeCheck, Flame, Headset, PackageCheck, ShieldCheck, Truck } from "lu
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductGrid, ProductRail } from "@/components/products/product-grid";
+import { PageLoader } from "@/components/shared/brand-loader";
 import { ProductImage } from "@/components/shared/product-image";
 import { Stars } from "@/components/shared/rating";
 import { SectionHeading } from "@/components/shared/section-heading";
-import { PageSkeleton } from "@/components/shared/states";
+import { useCategories } from "@/hooks/queries/use-catalog";
 import { useHomePage, useStoreSettings } from "@/hooks/queries/use-storefront";
 import { initials, money } from "@/lib/format";
 import { mapBrand, mapCategory, mapProduct } from "@/services/api/catalog";
@@ -170,10 +171,11 @@ function ProductSection({ section, href }: { section: ApiHomeSection; href: stri
 }
 
 function CategoryRow({ section }: { section: ApiHomeSection }) {
+  const { data: categories } = useCategories();
   const list = (section.products ?? []).map(mapProduct);
   if (!list.length) return null;
-  // The section targets one category; its products all share that category's slug.
-  const slug = section.products?.[0]?.categorySlug;
+  // Link to the section's own category: its products may come from sub-categories.
+  const slug = categories?.find((c) => c.id === String(section.categoryId))?.slug;
   return (
     <section>
       <SectionHeading title={section.title} href={slug ? `/categories/${slug}` : "/products"} />
@@ -212,10 +214,11 @@ function Section({ section }: { section: ApiHomeSection }) {
 }
 
 export function HomeView() {
-  const { data, isPending, isError } = useHomePage();
+  const { data, isPending } = useHomePage();
 
-  if (isPending) return <PageSkeleton />;
-  if (isError || !data) {
+  if (isPending) return <PageLoader />;
+  // A failed background refetch keeps the page already on screen.
+  if (!data) {
     return (
       <div className="container-page py-20 text-center text-sm text-muted-foreground">
         We couldn&apos;t load the homepage. Please refresh to try again.
@@ -232,7 +235,8 @@ export function HomeView() {
         <TrustStrip />
       </div>
       {data.sections
-        .filter((s) => s.active)
+        // Only an explicit `false` hides a section; the API lists active sections only.
+        .filter((s) => s.active !== false)
         .map((s) => (
           <Section key={s.id} section={s} />
         ))}

@@ -1,5 +1,5 @@
-import { PageSkeleton } from "@/components/shared/states";
+import { PageLoader } from "@/components/shared/brand-loader";
 
 export default function Loading() {
-  return <PageSkeleton />;
+  return <PageLoader />;
 }

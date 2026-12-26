@@ -42,7 +42,7 @@ export function AnnouncementBar() {
             Track order
           </Link>
           <Link href="/admin" className="font-semibold text-brand hover:underline">
-            Admin demo
+            Admin
           </Link>
         </div>
       </div>

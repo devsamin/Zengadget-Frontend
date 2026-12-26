@@ -4,10 +4,11 @@ import { LayoutGrid, Tags } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ProductBrowser } from "@/components/products/product-browser";
+import { PageLoader } from "@/components/shared/brand-loader";
 import { CategoryIcon } from "@/components/shared/category-icon";
 import { Crumbs } from "@/components/shared/crumbs";
 import { ProductImage } from "@/components/shared/product-image";
-import { EmptyState, PageSkeleton } from "@/components/shared/states";
+import { EmptyState } from "@/components/shared/states";
 import { SORT_OPTIONS } from "@/constants";
 import { useBrands, useCategories } from "@/hooks/queries/use-catalog";
 import type { SortKey } from "@/types";
@@ -52,7 +53,7 @@ export function CategoryView({ slug }: { slug: string }) {
   const category = categories?.find((c) => c.slug === slug && c.visible);
 
   if (!category) {
-    if (isPending) return <PageSkeleton />;
+    if (isPending) return <PageLoader />;
     return (
       <div className="container-page py-10">
         <EmptyState icon={LayoutGrid} title="Category not found" description="It may have been renamed or hidden." action={{ label: "Browse categories", href: "/categories" }} />
@@ -100,7 +101,7 @@ export function CategoryView({ slug }: { slug: string }) {
 
 export function CategoriesView() {
   const { data: categories = [], isPending } = useCategories();
-  if (isPending) return <PageSkeleton />;
+  if (isPending) return <PageLoader />;
   const roots = categories.filter((c) => c.visible && !c.parentId);
   return (
     <div className="container-page py-6">
@@ -140,7 +141,7 @@ export function CategoriesView() {
 
 export function BrandsView() {
   const { data: brands = [], isPending } = useBrands();
-  if (isPending) return <PageSkeleton />;
+  if (isPending) return <PageLoader />;
   return (
     <div className="container-page py-6">
       <Crumbs items={[{ label: "Home", href: "/" }, { label: "Brands" }]} />
@@ -169,7 +170,7 @@ export function BrandView({ slug }: { slug: string }) {
   const brand = brands?.find((b) => b.slug === slug && b.active);
 
   if (!brand) {
-    if (isPending) return <PageSkeleton />;
+    if (isPending) return <PageLoader />;
     return (
       <div className="container-page py-10">
         <EmptyState icon={Tags} title="Brand not found" action={{ label: "See all brands", href: "/brands" }} />

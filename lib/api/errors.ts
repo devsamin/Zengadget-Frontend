@@ -26,9 +26,21 @@ export class ApiError extends Error {
   }
 }
 
+/** The first readable string inside (possibly nested) validation details. */
+function firstMessage(value: unknown): string | undefined {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") {
+    for (const [key, child] of Object.entries(value)) {
+      if (key === "retryAfter") continue;
+      const found = firstMessage(child);
+      if (found) return found;
+    }
+  }
+}
+
 /** A user-facing message for any thrown value: the API's message, or a fallback. */
 export function getApiErrorMessage(error: unknown, fallback = "Something went wrong."): string {
-  if (error instanceof ApiError) return error.message;
+  if (error instanceof ApiError) return firstMessage(error.details) ?? error.message;
   if (error instanceof Error && error.message) return error.message;
   return fallback;
 }

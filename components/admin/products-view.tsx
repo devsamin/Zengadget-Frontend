@@ -8,19 +8,23 @@ import { ProductImage } from "@/components/shared/product-image";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { LOW_STOCK_THRESHOLD } from "@/constants";
-import { useAllProducts, useDb } from "@/hooks/use-store";
+import { useAdminAction, useAdminBrands, useAdminCategories, useAdminProducts } from "@/hooks/queries/use-admin";
 import { categoryFamily } from "@/lib/catalog";
-import { run } from "@/lib/feedback";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { productService } from "@/services/catalog-service";
-import type { ProductView } from "@/types";
+import { adminCatalog, type AdminProduct } from "@/services/api/admin";
+import type { CategoryWithCount, BrandWithCount } from "@/lib/api/catalog-types";
 import { type Column, DataTable } from "./data-table";
+import { combine, Load } from "./load";
 import { PageHeader, SelectBox } from "./ui-kit";
 
 export function ProductsView() {
-  const { categories, brands } = useDb();
-  const products = useAllProducts();
+  const query = combine(useAdminProducts(), useAdminCategories(), useAdminBrands());
+  return <Load query={query}>{([products, categories, brands]) => <Products products={products} categories={categories} brands={brands} />}</Load>;
+}
+
+function Products({ products, categories, brands }: { products: AdminProduct[]; categories: CategoryWithCount[]; brands: BrandWithCount[] }) {
+  const act = useAdminAction();
   const [category, setCategory] = useState("all");
   const [brand, setBrand] = useState("all");
   const [status, setStatus] = useState("all");
@@ -30,7 +34,7 @@ export function ProductsView() {
     (p) => (!family || family.has(p.categoryId)) && (brand === "all" || p.brandId === brand) && (status === "all" || p.status === status),
   );
 
-  const columns: Column<ProductView>[] = [
+  const columns: Column<AdminProduct>[] = [
     {
       key: "name",
       header: "Product",
@@ -78,7 +82,7 @@ export function ProductsView() {
       cell: (p) => (
         <button
           type="button"
-          onClick={() => run(() => productService.patch(p.id, { featured: !p.featured }), p.featured ? "Removed from featured" : "Marked as featured")}
+          onClick={() => act(() => adminCatalog.saveProduct({ featured: !p.featured }, p.id), p.featured ? "Removed from featured" : "Marked as featured")}
           className="grid size-8 cursor-pointer place-items-center rounded-lg hover:bg-muted"
           aria-pressed={p.featured}
           aria-label={`Featured: ${p.name}`}
@@ -113,7 +117,7 @@ export function ProductsView() {
             }
             title="Delete this product?"
             description={`“${p.name}” and its reviews will be removed from the store. Past orders keep their record.`}
-            onConfirm={() => run(() => productService.remove(p.id), "Product deleted")}
+            onConfirm={() => act(() => adminCatalog.removeProduct(p.id), "Product deleted")}
           />
         </div>
       ),

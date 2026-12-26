@@ -161,7 +161,7 @@ export function ProductBrowser({
 
         <div className="my-3 flex flex-wrap items-center gap-2">
           <p className="mr-1 text-sm text-muted-foreground" aria-live="polite">
-            {total} {total === 1 ? "product" : "products"}
+            {isPending ? "Loading products…" : `${total} ${total === 1 ? "product" : "products"}`}
           </p>
           {chips.map((chip) => (
             <button

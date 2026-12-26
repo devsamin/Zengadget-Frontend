@@ -7,27 +7,16 @@ import { ProductImage } from "@/components/shared/product-image";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { LOW_STOCK_THRESHOLD } from "@/constants";
-import { useDb } from "@/hooks/use-store";
-import { lastDays, ordersIn, productPerformance, series, statusBreakdown, summarise, trend } from "@/lib/analytics";
+import { useDashboard, useNotifications } from "@/hooks/queries/use-admin";
 import { count, formatDate, formatDateTime, money, moneyCompact } from "@/lib/format";
 import { AreaChart, BarList, ChartCard } from "./charts";
+import { Load } from "./load";
 import { PageHeader, Panel, SelectBox, StatCard } from "./ui-kit";
 
 export function DashboardView() {
-  const db = useDb();
   const [days, setDays] = useState("30");
-  const range = lastDays(Number(days));
-  const previous = lastDays(Number(days), range.from - 1);
-  const orders = ordersIn(db.orders, range);
-  const now = summarise(orders);
-  const before = summarise(ordersIn(db.orders, previous));
-  const all = summarise(db.orders);
-
-  const revenue = series(db.orders, range).map((p) => ({ label: p.label, value: p.revenue }));
-  const statuses = statusBreakdown(orders);
-  const lowStock = db.products.filter((p) => p.status === "active" && p.stock <= LOW_STOCK_THRESHOLD).sort((a, b) => a.stock - b.stock);
-  const best = productPerformance(orders).slice(0, 5);
-  const recent = [...db.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
+  const query = useDashboard(Number(days));
+  const activities = useNotifications().data?.results ?? [];
   const hint = `last ${days} days vs prior ${days}`;
 
   return (
@@ -52,20 +41,25 @@ export function DashboardView() {
         </Button>
       </PageHeader>
 
+      <Load query={query}>
+        {({ summary, series, statusBreakdown: statuses, bestSellers: best, recentOrders: recent, lowStock, counts }) => {
+          const revenue = series.map((p) => ({ label: p.label, value: p.revenue }));
+          return (
+            <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatCard label="Total revenue" value={money(all.revenue)} icon={Wallet} change={trend(now.revenue, before.revenue)} hint={hint} />
-        <StatCard label="Total orders" value={count(db.orders.length)} icon={ShoppingCart} change={trend(now.orders, before.orders)} hint={hint} />
-        <StatCard label="Total products" value={count(db.products.length)} icon={Package} hint={`${db.products.filter((p) => p.status === "active").length} active`} />
-        <StatCard label="Total customers" value={count(db.customers.length)} icon={Users} hint={`${db.customers.filter((c) => c.status === "active").length} active`} />
-        <StatCard label="Pending orders" value={count(db.orders.filter((o) => o.status === "Pending").length)} icon={Clock} hint="Waiting for confirmation" />
-        <StatCard label="Low stock products" value={count(lowStock.length)} icon={AlertTriangle} hint={`${lowStock.filter((p) => !p.stock).length} out of stock`} />
+        <StatCard label="Revenue" value={money(summary.current.revenue)} icon={Wallet} change={summary.trends.revenue} hint={hint} />
+        <StatCard label="Orders" value={count(summary.current.orders)} icon={ShoppingCart} change={summary.trends.orders} hint={hint} />
+        <StatCard label="Total products" value={count(counts.products)} icon={Package} />
+        <StatCard label="Total customers" value={count(counts.customers)} icon={Users} />
+        <StatCard label="Pending orders" value={count(counts.pendingOrders)} icon={Clock} hint="Waiting for confirmation" />
+        <StatCard label="Low stock products" value={count(counts.lowStock)} icon={AlertTriangle} hint={`${LOW_STOCK_THRESHOLD} units or fewer`} />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <ChartCard title="Revenue" description={`${money(now.revenue)} in this period, excluding cancelled and returned`} data={revenue} format={money} valueLabel="Revenue" className="xl:col-span-2">
+        <ChartCard title="Revenue" description={`${money(summary.current.revenue)} in this period, excluding cancelled and returned`} data={revenue} format={money} valueLabel="Revenue" className="xl:col-span-2">
           <AreaChart data={revenue} format={money} axisFormat={moneyCompact} label="Revenue over time" />
         </ChartCard>
-        <ChartCard title="Order statistics" description={`${orders.length} orders in this period by status`} data={statuses} format={count} valueLabel="Orders">
+        <ChartCard title="Order statistics" description={`${summary.current.orders} orders in this period by status`} data={statuses} format={count} valueLabel="Orders">
           <BarList data={statuses} format={count} />
         </ChartCard>
 
@@ -77,7 +71,7 @@ export function DashboardView() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold">{o.id}</span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {o.shipping.name} · {formatDate(o.createdAt)}
+                      {o.customerName} · {formatDate(o.createdAt)}
                     </span>
                   </span>
                   <StatusBadge status={o.status} />
@@ -91,7 +85,7 @@ export function DashboardView() {
         <Panel title="Best selling products" description="Units sold in this period">
           <ol className="space-y-3">
             {best.map((p, i) => (
-              <li key={p.id} className="flex items-center gap-3">
+              <li key={`${p.id}-${p.name}`} className="flex items-center gap-3">
                 <span className="w-4 text-xs font-bold text-muted-foreground">{i + 1}</span>
                 <span className="relative size-10 shrink-0 overflow-hidden rounded-lg border">
                   <ProductImage src={p.image} alt="" sizes="40px" />
@@ -112,7 +106,7 @@ export function DashboardView() {
             {lowStock.slice(0, 6).map((p) => (
               <li key={p.id} className="flex min-w-0 items-center gap-3 rounded-xl border p-2.5">
                 <span className="relative size-10 shrink-0 overflow-hidden rounded-lg">
-                  <ProductImage src={p.images[0]} alt="" sizes="40px" />
+                  <ProductImage src={p.image} alt="" sizes="40px" />
                 </span>
                 <Link href={`/admin/products/${p.id}`} className="min-w-0 flex-1 truncate text-sm font-semibold hover:text-brand-ink">
                   {p.name}
@@ -126,7 +120,7 @@ export function DashboardView() {
 
         <Panel title="Recent activity">
           <ul className="space-y-3">
-            {db.activities.slice(0, 6).map((a) => (
+            {activities.slice(0, 6).map((a) => (
               <li key={a.id} className="flex gap-3">
                 <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand" />
                 <div>
@@ -138,6 +132,10 @@ export function DashboardView() {
           </ul>
         </Panel>
       </div>
+            </>
+          );
+        }}
+      </Load>
     </>
   );
 }

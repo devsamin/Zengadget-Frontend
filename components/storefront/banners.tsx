@@ -113,6 +113,7 @@ export function PromoBanners({ banners }: { banners: Banner[] }) {
 }
 
 export function WideBanner({ banners }: { banners: Banner[] }) {
+  if (!banners.length) return null;
   return (
     <div className="space-y-4">
       {banners.map((b) => {

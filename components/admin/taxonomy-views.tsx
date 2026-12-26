@@ -11,13 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useDb } from "@/hooks/use-store";
+import { useAdminAction, useAdminBrands, useAdminCategories } from "@/hooks/queries/use-admin";
+import type { BrandWithCount, CategoryWithCount } from "@/lib/api/catalog-types";
 import { categoryFamily } from "@/lib/catalog";
-import { run } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
-import { type BrandInput, brandService, type CategoryInput, categoryService } from "@/services/catalog-service";
-import type { Brand, Category } from "@/types";
+import { adminCatalog } from "@/services/api/admin";
+import type { BrandInput, CategoryInput } from "@/types/admin";
 import { type Column, DataTable } from "./data-table";
+import { Load } from "./load";
 import { ImageUploader, PageHeader, SelectBox, Toggle } from "./ui-kit";
 
 export function FormDialog({
@@ -62,8 +63,8 @@ export function FormDialog({
   );
 }
 
-function CategoryDialog({ category, onClose }: { category: CategoryInput; onClose: () => void }) {
-  const { categories } = useDb();
+function CategoryDialog({ category, categories, onClose }: { category: CategoryInput; categories: CategoryWithCount[]; onClose: () => void }) {
+  const act = useAdminAction();
   const [draft, setDraft] = useState(category);
   const blocked = new Set(draft.id ? categoryFamily(categories, draft.id) : []);
   const set = (changes: Partial<CategoryInput>) => setDraft((d) => ({ ...d, ...changes }));
@@ -73,7 +74,7 @@ function CategoryDialog({ category, onClose }: { category: CategoryInput; onClos
       title={category.id ? "Edit category" : "New category"}
       onClose={onClose}
       onSubmit={async () => {
-        if (await run(() => categoryService.save({ ...draft, name: draft.name.trim() }), "Category saved")) onClose();
+        if (await act(() => adminCatalog.saveCategory({ ...draft, name: draft.name.trim() }), "Category saved")) onClose();
       }}
     >
       <Field label="Name">{(p) => <Input {...p} required minLength={2} value={draft.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
@@ -103,23 +104,27 @@ function CategoryDialog({ category, onClose }: { category: CategoryInput; onClos
           )}
         </Field>
       </div>
-      <ImageUploader label="Category image" max={1} images={draft.image ? [draft.image] : []} onChange={(images) => set({ image: images[0] ?? "" })} />
+      <ImageUploader kind="categories" label="Category image" max={1} images={draft.image ? [draft.image] : []} onChange={(images) => set({ image: images[0] ?? "" })} />
       <Toggle label="Visible in store" description="Hiding also hides its sub-categories and products." checked={draft.visible} onChange={(visible) => set({ visible })} />
     </FormDialog>
   );
 }
 
 export function CategoriesAdmin() {
-  const { categories, products } = useDb();
+  return <Load query={useAdminCategories()}>{(categories) => <Categories categories={categories} />}</Load>;
+}
+
+function Categories({ categories }: { categories: CategoryWithCount[] }) {
+  const act = useAdminAction();
   const [editing, setEditing] = useState<CategoryInput | null>(null);
   // Parents followed by their children, so the hierarchy reads top to bottom.
   const ordered = categories.filter((c) => !c.parentId).flatMap((root) => [root, ...categories.filter((c) => c.parentId === root.id)]);
   const productCount = (id: string) => {
     const family = new Set(categoryFamily(categories, id));
-    return products.filter((p) => family.has(p.categoryId)).length;
+    return categories.filter((c) => family.has(c.id)).reduce((sum, c) => sum + c.productCount, 0);
   };
 
-  const columns: Column<Category>[] = [
+  const columns: Column<CategoryWithCount>[] = [
     {
       key: "name",
       header: "Category",
@@ -145,7 +150,7 @@ export function CategoriesAdmin() {
       align: "right",
       cell: (c) => (
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label={`${c.visible ? "Hide" : "Show"} ${c.name}`} onClick={() => run(() => categoryService.save({ ...c, visible: !c.visible }), c.visible ? "Category hidden" : "Category visible")}>
+          <Button variant="ghost" size="icon-sm" aria-label={`${c.visible ? "Hide" : "Show"} ${c.name}`} onClick={() => act(() => adminCatalog.saveCategory({ ...c, visible: !c.visible }), c.visible ? "Category hidden" : "Category visible")}>
             {c.visible ? <Eye /> : <EyeOff />}
           </Button>
           <Button variant="ghost" size="icon-sm" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}>
@@ -159,7 +164,7 @@ export function CategoriesAdmin() {
             }
             title={`Delete “${c.name}”?`}
             description="A category can only be deleted once it has no products or sub-categories."
-            onConfirm={() => run(() => categoryService.remove(c.id), "Category deleted")}
+            onConfirm={() => act(() => adminCatalog.removeCategory(c.id), "Category deleted")}
           />
         </div>
       ),
@@ -174,12 +179,13 @@ export function CategoriesAdmin() {
         </Button>
       </PageHeader>
       <DataTable rows={ordered} columns={columns} rowKey={(c) => c.id} searchText={(c) => `${c.name} ${c.slug}`} searchPlaceholder="Search categories" pageSize={15} />
-      {editing && <CategoryDialog category={editing} onClose={() => setEditing(null)} />}
+      {editing && <CategoryDialog category={editing} categories={categories} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
 function BrandDialog({ brand, onClose }: { brand: BrandInput; onClose: () => void }) {
+  const act = useAdminAction();
   const [draft, setDraft] = useState(brand);
   const set = (changes: Partial<BrandInput>) => setDraft((d) => ({ ...d, ...changes }));
   return (
@@ -187,23 +193,25 @@ function BrandDialog({ brand, onClose }: { brand: BrandInput; onClose: () => voi
       title={brand.id ? "Edit brand" : "New brand"}
       onClose={onClose}
       onSubmit={async () => {
-        if (await run(() => brandService.save({ ...draft, name: draft.name.trim() }), "Brand saved")) onClose();
+        if (await act(() => adminCatalog.saveBrand({ ...draft, name: draft.name.trim() }), "Brand saved")) onClose();
       }}
     >
       <Field label="Brand name">{(p) => <Input {...p} required minLength={2} value={draft.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
       <Field label="Description">{(p) => <Textarea {...p} rows={3} value={draft.description} onChange={(e) => set({ description: e.target.value })} />}</Field>
-      <ImageUploader label="Brand logo" max={1} images={draft.logo ? [draft.logo] : []} onChange={(images) => set({ logo: images[0] ?? "" })} />
+      <ImageUploader kind="brands" label="Brand logo" max={1} images={draft.logo ? [draft.logo] : []} onChange={(images) => set({ logo: images[0] ?? "" })} />
       <Toggle label="Active" description="Inactive brands and their products are hidden from the store." checked={draft.active} onChange={(active) => set({ active })} />
     </FormDialog>
   );
 }
 
 export function BrandsAdmin() {
-  const { brands, products } = useDb();
-  const [editing, setEditing] = useState<BrandInput | null>(null);
-  const productCount = (id: string) => products.filter((p) => p.brandId === id).length;
+  return <Load query={useAdminBrands()}>{(brands) => <Brands brands={brands} />}</Load>;
+}
 
-  const columns: Column<Brand>[] = [
+function Brands({ brands }: { brands: BrandWithCount[] }) {
+  const act = useAdminAction();
+  const [editing, setEditing] = useState<BrandInput | null>(null);
+  const columns: Column<BrandWithCount>[] = [
     {
       key: "name",
       header: "Brand",
@@ -220,7 +228,7 @@ export function BrandsAdmin() {
         </div>
       ),
     },
-    { key: "count", header: "Products", align: "right", sort: (b) => productCount(b.id), cell: (b) => productCount(b.id) },
+    { key: "count", header: "Products", align: "right", sort: (b) => b.productCount, cell: (b) => b.productCount },
     { key: "status", header: "Status", sort: (b) => String(b.active), cell: (b) => <StatusBadge status={b.active ? "active" : "inactive"} /> },
     {
       key: "actions",
@@ -239,7 +247,7 @@ export function BrandsAdmin() {
             }
             title={`Delete “${b.name}”?`}
             description="A brand can only be deleted once no products use it."
-            onConfirm={() => run(() => brandService.remove(b.id), "Brand deleted")}
+            onConfirm={() => act(() => adminCatalog.removeBrand(b.id), "Brand deleted")}
           />
         </div>
       ),

@@ -268,25 +268,6 @@ export interface Activity {
   read: boolean;
 }
 
-export interface Database {
-  version: number;
-  products: Product[];
-  categories: Category[];
-  brands: Brand[];
-  orders: Order[];
-  customers: Customer[];
-  reviews: Review[];
-  coupons: Coupon[];
-  discounts: DiscountRule[];
-  flashSale: FlashSale;
-  banners: Banner[];
-  content: SiteContent;
-  settings: StoreSettings;
-  subscribers: Subscriber[];
-  inventoryLog: InventoryLog[];
-  activities: Activity[];
-}
-
 export interface CartLine {
   productId: ID;
   variantId: ID | null;

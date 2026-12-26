@@ -2,12 +2,14 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect } from "react";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { clearCartToken } from "@/lib/api/cart-token";
 import type { AuthUser, LoginRequest } from "@/lib/api/types";
 import { hasSession, onAuthChange } from "@/lib/auth/tokens";
 import { cartApi } from "@/services/api/cart";
 import { authApi } from "@/services/api/auth";
 import { cartKeys, wishlistKeys } from "@/hooks/queries/keys";
+import { ADMIN_KEY } from "@/hooks/queries/use-admin";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -25,8 +27,12 @@ export const USER_QUERY_KEY = ["auth", "me"] as const;
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
 
+  // The server cannot see the stored session, so auth counts as loading until hydration is
+  // done; otherwise a signed-in page's first browser render would not match the server's.
+  const hydrated = useHydrated();
+
   // Only fetch /users/me/ when a token exists; the query is the source of truth for `user`.
-  const { data, isLoading } = useQuery({
+  const { data, isLoading: fetching } = useQuery({
     queryKey: USER_QUERY_KEY,
     queryFn: () => authApi.me(),
     enabled: hasSession(),
@@ -44,6 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           clearCartToken();
           queryClient.removeQueries({ queryKey: cartKeys.all });
           queryClient.removeQueries({ queryKey: wishlistKeys.all });
+          queryClient.removeQueries({ queryKey: [ADMIN_KEY] });
         } else {
           queryClient.invalidateQueries({ queryKey: USER_QUERY_KEY });
         }
@@ -79,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [queryClient]);
 
   const user = data ?? null;
+  const isLoading = !hydrated || fetching;
 
   return (
     <AuthContext.Provider

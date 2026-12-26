@@ -1,9 +1,5 @@
 import type { HomeSectionType, OrderStatus, PaymentMethod, SortKey } from "@/types";
 
-export const DB_KEY = "zengadget.db";
-export const SESSION_KEY = "zengadget.session";
-export const DB_VERSION = 1;
-
 export const LOW_STOCK_THRESHOLD = 8;
 export const PAGE_SIZE = 12;
 
@@ -63,6 +59,3 @@ export const CITIES = [
   "Narayanganj",
   "Bogura",
 ];
-
-export const DEMO_NOTICE =
-  "Demo store: checkout, sign-in, payments and admin data run only in this browser. No real orders are placed, no money is charged, and nothing here is secure authentication.";

@@ -11,21 +11,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useDb } from "@/hooks/use-store";
-import { downloadCsv } from "@/lib/csv";
+import { useAdminAction, useAdminBrands, useAdminCategories, useAdminProducts, useCoupons, useDiscounts, useFlashSale, useSubscribers } from "@/hooks/queries/use-admin";
+import type { BrandWithCount, CategoryWithCount } from "@/lib/api/catalog-types";
+import { saveCsv } from "@/lib/csv";
 import { run } from "@/lib/feedback";
 import { formatDate, money } from "@/lib/format";
-import { marketingService } from "@/services/admin-service";
-import type { Coupon, DiscountRule, FlashSale, Subscriber } from "@/types";
+import { type AdminDiscount, type AdminFlashSale, type AdminProduct, adminMarketing, type CouponInput } from "@/services/api/admin";
+import type { Coupon, DiscountRule, Subscriber } from "@/types";
 import { BannerManager } from "./banner-manager";
 import { type Column, DataTable } from "./data-table";
 import { HomeSectionsManager } from "./home-sections-manager";
+import { combine, Load } from "./load";
 import { FormDialog } from "./taxonomy-views";
 import { NumberInput, PageHeader, Panel, SelectBox, Toggle } from "./ui-kit";
 
-type CouponDraft = Omit<Coupon, "id" | "used"> & { id?: string };
+type CouponDraft = CouponInput;
 
 function CouponDialog({ coupon, onClose }: { coupon: CouponDraft; onClose: () => void }) {
+  const act = useAdminAction();
   const [draft, setDraft] = useState(coupon);
   const set = (changes: Partial<CouponDraft>) => setDraft((d) => ({ ...d, ...changes }));
   return (
@@ -36,7 +39,7 @@ function CouponDialog({ coupon, onClose }: { coupon: CouponDraft; onClose: () =>
         if (!/^[A-Z0-9]{3,20}$/.test(draft.code)) return void toast.error("Use 3–20 letters and numbers for the code.");
         if (!draft.value) return void toast.error("Enter the discount value.");
         if (draft.type === "percent" && draft.value > 90) return void toast.error("A percentage discount cannot exceed 90%.");
-        if (await run(() => marketingService.saveCoupon(draft), "Coupon saved")) onClose();
+        if (await act(() => adminMarketing.saveCoupon(draft), "Coupon saved")) onClose();
       }}
     >
       <Field label="Code">{(p) => <Input {...p} required value={draft.code} onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/\s/g, "") })} />}</Field>
@@ -67,8 +70,8 @@ function CouponDialog({ coupon, onClose }: { coupon: CouponDraft; onClose: () =>
   );
 }
 
-function Coupons() {
-  const { coupons } = useDb();
+function Coupons({ coupons }: { coupons: Coupon[] }) {
+  const act = useAdminAction();
   const [editing, setEditing] = useState<CouponDraft | null>(null);
   const [now] = useState(() => Date.now());
   const state = (c: Coupon) => (new Date(`${c.expiresAt}T23:59:59+06:00`).getTime() < now ? "expired" : c.active ? "active" : "inactive");
@@ -113,7 +116,7 @@ function Coupons() {
             }
             title={`Delete ${c.code}?`}
             description="Shoppers will no longer be able to use this code."
-            onConfirm={() => run(() => marketingService.removeCoupon(c.id), "Coupon deleted")}
+            onConfirm={() => act(() => adminMarketing.removeCoupon(c.id), "Coupon deleted")}
           />
         </div>
       ),
@@ -123,7 +126,7 @@ function Coupons() {
   return (
     <>
       <div className="mb-3 flex justify-end">
-        <Button onClick={() => setEditing({ code: "", description: "", type: "percent", value: 0, minSpend: 0, maxDiscount: 0, expiresAt: "2027-01-31", active: true })}>
+        <Button onClick={() => setEditing({ code: "", description: "", type: "percent", value: 0, minSpend: 0, maxDiscount: 0, expiresAt: new Date(now + 30 * 86_400_000).toISOString().slice(0, 10), active: true })}>
           <Plus /> New coupon
         </Button>
       </div>
@@ -133,8 +136,8 @@ function Coupons() {
   );
 }
 
-function Discounts() {
-  const { discounts, categories, brands } = useDb();
+function Discounts({ discounts, categories, brands }: { discounts: AdminDiscount[]; categories: CategoryWithCount[]; brands: BrandWithCount[] }) {
+  const act = useAdminAction();
   const [draft, setDraft] = useState<{ name: string; scope: DiscountRule["scope"]; targetId: string; percent: number | null }>({ name: "", scope: "category", targetId: "", percent: 10 });
   const targets = draft.scope === "category" ? categories : brands;
 
@@ -148,7 +151,7 @@ function Discounts() {
             if (!draft.targetId) return void toast.error("Choose what the discount applies to.");
             if (!draft.percent || draft.percent > 90) return void toast.error("Enter a percentage between 1 and 90.");
             const name = draft.name.trim() || `${draft.percent}% off ${targets.find((t) => t.id === draft.targetId)?.name}`;
-            if (await run(() => marketingService.saveDiscount({ ...draft, name, percent: draft.percent!, active: true }), "Discount is live")) setDraft({ ...draft, name: "", targetId: "" });
+            if (await act(() => adminMarketing.saveDiscount({ ...draft, name, percent: draft.percent!, active: true }), "Discount is live")) setDraft({ ...draft, name: "", targetId: "" });
           }}
         >
           <Field label="Name (optional)">{(p) => <Input {...p} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />}</Field>
@@ -181,10 +184,10 @@ function Discounts() {
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-bold">{d.name}</span>
                 <span className="text-xs text-muted-foreground">
-                  {d.percent}% off · {(d.scope === "category" ? categories : brands).find((t) => t.id === d.targetId)?.name ?? "Removed"}
+                  {d.percent}% off · {d.targetName || "Removed"}
                 </span>
               </span>
-              <Switch checked={d.active} onCheckedChange={(active) => run(() => marketingService.saveDiscount({ ...d, active }), active ? "Discount on" : "Discount off")} aria-label={`Enable ${d.name}`} />
+              <Switch checked={d.active} onCheckedChange={(active) => act(() => adminMarketing.saveDiscount({ ...d, active }), active ? "Discount on" : "Discount off")} aria-label={`Enable ${d.name}`} />
               <Confirm
                 trigger={
                   <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={`Delete ${d.name}`}>
@@ -193,7 +196,7 @@ function Discounts() {
                 }
                 title="Delete this discount?"
                 description={d.name}
-                onConfirm={() => run(() => marketingService.removeDiscount(d.id), "Discount deleted")}
+                onConfirm={() => act(() => adminMarketing.removeDiscount(d.id), "Discount deleted")}
               />
             </li>
           ))}
@@ -210,22 +213,19 @@ const toLocalInput = (iso: string) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
-function FlashSaleEditor() {
-  const { flashSale, products } = useDb();
-  const [draft, setDraft] = useState<FlashSale>(flashSale);
+function FlashSaleEditor({ flashSale, products }: { flashSale: AdminFlashSale; products: AdminProduct[] }) {
+  const act = useAdminAction();
+  const [draft, setDraft] = useState(flashSale);
   const [adding, setAdding] = useState("");
-  const set = (changes: Partial<FlashSale>) => setDraft((d) => ({ ...d, ...changes }));
+  const set = (changes: Partial<AdminFlashSale>) => setDraft((d) => ({ ...d, ...changes }));
   const available = products.filter((p) => p.status === "active" && !draft.items.some((i) => i.productId === p.id));
   const dirty = JSON.stringify(draft) !== JSON.stringify(flashSale);
 
   const save = () =>
-    run(async () => {
-      const bad = draft.items.find((i) => {
-        const p = products.find((x) => x.id === i.productId);
-        return !i.price || (p && i.price >= p.regularPrice);
-      });
-      if (bad) throw new Error("Every deal price must be above zero and below the regular price.");
-      await marketingService.saveFlashSale(draft);
+    act(async () => {
+      if (draft.items.some((i) => !i.price || i.price >= i.regularPrice))
+        throw new Error("Every deal price must be above zero and below the regular price.");
+      setDraft(await adminMarketing.saveFlashSale(draft));
     }, "Flash sale saved");
 
   return (
@@ -252,7 +252,7 @@ function FlashSaleEditor() {
             disabled={!adding}
             onClick={() => {
               const p = products.find((x) => x.id === adding);
-              if (p) set({ items: [...draft.items, { productId: p.id, price: Math.round(((p.salePrice ?? p.regularPrice) * 0.9) / 10) * 10 }] });
+              if (p) set({ items: [...draft.items, { productId: p.id, productName: p.name, regularPrice: p.regularPrice, price: Math.round(((p.salePrice ?? p.regularPrice) * 0.9) / 10) * 10 }] });
               setAdding("");
             }}
           >
@@ -262,23 +262,22 @@ function FlashSaleEditor() {
         <ul className="space-y-2">
           {draft.items.map((item) => {
             const p = products.find((x) => x.id === item.productId);
-            if (!p) return null;
             return (
               <li key={item.productId} className="flex flex-wrap items-center gap-3 rounded-xl border p-2.5">
                 <span className="relative size-11 shrink-0 overflow-hidden rounded-lg border">
-                  <ProductImage src={p.images[0]} alt="" sizes="44px" />
+                  <ProductImage src={p?.images[0] ?? ""} alt="" sizes="44px" />
                 </span>
                 <span className="min-w-40 flex-1">
-                  <span className="block truncate text-sm font-semibold">{p.name}</span>
-                  <span className="text-xs text-muted-foreground">Regular {money(p.regularPrice)}</span>
+                  <span className="block truncate text-sm font-semibold">{item.productName}</span>
+                  <span className="text-xs text-muted-foreground">Regular {money(item.regularPrice)}</span>
                 </span>
                 <NumberInput
-                  aria-label={`Deal price for ${p.name}`}
+                  aria-label={`Deal price for ${item.productName}`}
                   className="w-28"
                   value={item.price || null}
                   onChange={(price) => set({ items: draft.items.map((i) => (i.productId === item.productId ? { ...i, price: price ?? 0 } : i)) })}
                 />
-                <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={`Remove ${p.name}`} onClick={() => set({ items: draft.items.filter((i) => i.productId !== item.productId) })}>
+                <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={`Remove ${item.productName}`} onClick={() => set({ items: draft.items.filter((i) => i.productId !== item.productId) })}>
                   <Trash2 />
                 </Button>
               </li>
@@ -290,8 +289,8 @@ function FlashSaleEditor() {
   );
 }
 
-function Subscribers() {
-  const { subscribers } = useDb();
+function Subscribers({ subscribers }: { subscribers: Subscriber[] }) {
+  const act = useAdminAction();
   const columns: Column<Subscriber>[] = [
     { key: "email", header: "Email", sort: (s) => s.email, cell: (s) => <span className="font-semibold">{s.email}</span> },
     { key: "date", header: "Subscribed", sort: (s) => s.createdAt, cell: (s) => formatDate(s.createdAt) },
@@ -309,7 +308,7 @@ function Subscribers() {
           title="Remove subscriber?"
           description={s.email}
           confirmLabel="Remove"
-          onConfirm={() => run(() => marketingService.unsubscribe(s.id), "Subscriber removed")}
+          onConfirm={() => act(() => adminMarketing.removeSubscriber(s.id), "Subscriber removed")}
         />
       ),
     },
@@ -322,7 +321,7 @@ function Subscribers() {
       searchText={(s) => s.email}
       searchPlaceholder="Search subscribers"
       toolbar={
-        <Button variant="outline" className="h-10" onClick={() => downloadCsv("subscribers.csv", [["Email", "Subscribed"], ...subscribers.map((s) => [s.email, formatDate(s.createdAt)])])}>
+        <Button variant="outline" className="h-10" onClick={() => run(async () => saveCsv("subscribers.csv", await adminMarketing.exportSubscribers()))}>
           <Download /> Export CSV
         </Button>
       }
@@ -340,6 +339,10 @@ const TABS = [
 ];
 
 export function PromotionsAdmin() {
+  const coupons = useCoupons();
+  const discounts = combine(useDiscounts(), useAdminCategories(), useAdminBrands());
+  const flash = combine(useFlashSale(), useAdminProducts());
+  const subscribers = useSubscribers();
   return (
     <>
       <PageHeader title="Promotions & marketing" description="Offers, campaigns and your mailing list." />
@@ -352,13 +355,13 @@ export function PromotionsAdmin() {
           ))}
         </TabsList>
         <TabsContent value="coupons">
-          <Coupons />
+          <Load query={coupons}>{(data) => <Coupons coupons={data} />}</Load>
         </TabsContent>
         <TabsContent value="discounts">
-          <Discounts />
+          <Load query={discounts}>{([rules, categories, brands]) => <Discounts discounts={rules} categories={categories} brands={brands} />}</Load>
         </TabsContent>
         <TabsContent value="flash">
-          <FlashSaleEditor />
+          <Load query={flash}>{([sale, products]) => <FlashSaleEditor flashSale={sale} products={products} />}</Load>
         </TabsContent>
         <TabsContent value="banners" className="space-y-4">
           <BannerManager placement="promo" />
@@ -369,7 +372,7 @@ export function PromotionsAdmin() {
           <HomeSectionsManager />
         </TabsContent>
         <TabsContent value="subscribers">
-          <Subscribers />
+          <Load query={subscribers}>{(data) => <Subscribers subscribers={data} />}</Load>
         </TabsContent>
       </Tabs>
     </>

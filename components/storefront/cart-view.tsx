@@ -2,11 +2,12 @@
 
 import { ArrowLeft, ShoppingBag, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { PageLoader } from "@/components/shared/brand-loader";
 import { Confirm } from "@/components/shared/confirm-button";
 import { Crumbs } from "@/components/shared/crumbs";
 import { ProductImage } from "@/components/shared/product-image";
 import { QuantityStepper } from "@/components/shared/quantity-stepper";
-import { EmptyState, PageSkeleton } from "@/components/shared/states";
+import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { useCart, useCartMutations } from "@/hooks/queries/use-cart";
 import { money } from "@/lib/format";
@@ -18,7 +19,7 @@ import { TotalRows } from "./order-parts";
 export function CartView() {
   const cart = useCart();
   const { setQty, remove, clear } = useCartMutations();
-  if (cart.isPending) return <PageSkeleton />;
+  if (cart.isPending) return <PageLoader />;
 
   return (
     <div className="container-page py-6">

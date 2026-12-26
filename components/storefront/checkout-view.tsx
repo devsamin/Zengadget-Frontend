@@ -5,9 +5,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { PageLoader } from "@/components/shared/brand-loader";
 import { Field } from "@/components/shared/field";
 import { ProductImage } from "@/components/shared/product-image";
-import { EmptyState, PageSkeleton } from "@/components/shared/states";
+import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -40,8 +41,9 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
     phone: customer?.phone ?? "",
     email: customer?.email ?? "",
     address: customer?.address ?? "",
-    city: customer?.city ?? "Dhaka",
-    area: !customer || customer.city === "Dhaka" ? "inside" : "outside",
+    // A new account has a blank (not missing) city, so fall back on any empty value.
+    city: customer?.city || "Dhaka",
+    area: !customer?.city || customer.city === "Dhaka" ? "inside" : "outside",
     note: "",
   });
   const enabledPayments = settings
@@ -240,7 +242,7 @@ export function CheckoutView() {
   const cart = useCart();
   // Keeps the form on screen while the cart empties during redirect after ordering.
   const [started, setStarted] = useState(false);
-  if (cart.isPending) return <PageSkeleton />;
+  if (cart.isPending) return <PageLoader />;
   if (cart.lines.length && !started) setStarted(true);
 
   return (

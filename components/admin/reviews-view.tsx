@@ -7,26 +7,28 @@ import { Confirm } from "@/components/shared/confirm-button";
 import { Stars } from "@/components/shared/rating";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import { useDb } from "@/hooks/use-store";
-import { run } from "@/lib/feedback";
+import { useAdminAction, useAdminReviews } from "@/hooks/queries/use-admin";
 import { formatDate } from "@/lib/format";
-import { reviewService } from "@/services/admin-service";
-import type { Review } from "@/types";
+import { adminSales, type AdminReview } from "@/services/api/admin";
 import { type Column, DataTable } from "./data-table";
+import { Load } from "./load";
 import { PageHeader, SelectBox, StatCard } from "./ui-kit";
 
 export function ReviewsAdmin() {
-  const { reviews, products } = useDb();
+  return <Load query={useAdminReviews()}>{(reviews) => <Reviews reviews={reviews} />}</Load>;
+}
+
+function Reviews({ reviews }: { reviews: AdminReview[] }) {
+  const act = useAdminAction();
   const [status, setStatus] = useState("all");
   const [rating, setRating] = useState("all");
-  const name = (id: string) => products.find((p) => p.id === id)?.name ?? "Deleted product";
   const approved = reviews.filter((r) => r.status === "approved");
   // Pending reviews come first so they are not missed.
   const rows = reviews
     .filter((r) => (status === "all" || r.status === status) && (rating === "all" || r.rating === Number(rating)))
     .sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || b.createdAt.localeCompare(a.createdAt));
 
-  const columns: Column<Review>[] = [
+  const columns: Column<AdminReview>[] = [
     {
       key: "review",
       header: "Review",
@@ -36,7 +38,7 @@ export function ReviewsAdmin() {
           <p className="text-sm text-muted-foreground">{r.comment}</p>
           <p className="mt-1 text-xs">
             <Link href={`/admin/products/${r.productId}`} className="font-semibold text-brand-ink hover:underline">
-              {name(r.productId)}
+              {r.productName}
             </Link>
           </p>
         </div>
@@ -62,10 +64,10 @@ export function ReviewsAdmin() {
       align: "right",
       cell: (r) => (
         <div className="flex justify-end gap-1">
-          <Button variant="outline" size="icon-sm" disabled={r.status === "approved"} onClick={() => run(() => reviewService.setStatus(r.id, "approved"), "Review approved")} aria-label={`Approve review by ${r.author}`}>
+          <Button variant="outline" size="icon-sm" disabled={r.status === "approved"} onClick={() => act(() => adminSales.setReviewStatus(r.id, "approved"), "Review approved")} aria-label={`Approve review by ${r.author}`}>
             <Check className="text-emerald-700" />
           </Button>
-          <Button variant="outline" size="icon-sm" disabled={r.status === "rejected"} onClick={() => run(() => reviewService.setStatus(r.id, "rejected"), "Review rejected")} aria-label={`Reject review by ${r.author}`}>
+          <Button variant="outline" size="icon-sm" disabled={r.status === "rejected"} onClick={() => act(() => adminSales.setReviewStatus(r.id, "rejected"), "Review rejected")} aria-label={`Reject review by ${r.author}`}>
             <X className="text-amber-700" />
           </Button>
           <Confirm
@@ -76,7 +78,7 @@ export function ReviewsAdmin() {
             }
             title="Delete this review?"
             description="It will be removed permanently. Reject it instead if you only want to hide it."
-            onConfirm={() => run(() => reviewService.remove(r.id), "Review deleted")}
+            onConfirm={() => act(() => adminSales.removeReview(r.id), "Review deleted")}
           />
         </div>
       ),
@@ -96,7 +98,7 @@ export function ReviewsAdmin() {
         rows={rows}
         columns={columns}
         rowKey={(r) => r.id}
-        searchText={(r) => `${r.author} ${r.title} ${r.comment} ${name(r.productId)}`}
+        searchText={(r) => `${r.author} ${r.title} ${r.comment} ${r.productName}`}
         searchPlaceholder="Search reviews"
         toolbar={
           <>

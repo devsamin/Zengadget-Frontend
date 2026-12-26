@@ -1,8 +1,8 @@
 import { clearTokens, getAccessToken, getRefreshToken, setTokens } from "@/lib/auth/tokens";
 import { getCartToken, setCartToken } from "./cart-token";
+import { API_URL } from "./config";
 import { ApiError, toApiError } from "./errors";
 
-const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1").replace(/\/$/, "");
 
 export interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -24,7 +24,7 @@ export interface RequestOptions {
 }
 
 function buildUrl(path: string, params?: RequestOptions["params"]): string {
-  const url = new URL(BASE_URL + path);
+  const url = new URL(API_URL + path);
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value !== null && value !== undefined && value !== "") url.searchParams.set(key, String(value));
@@ -68,6 +68,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   const headers: Record<string, string> = { ...extraHeaders };
   if (!form) headers["Content-Type"] = "application/json";
+
+  // The access token is lost on reload. Restore it before sending: endpoints that also serve
+  // guests (the cart, checkout) would not answer 401 but treat the shopper as a guest.
+  if (auth !== false && !getAccessToken() && getRefreshToken()) await refreshAccessToken();
 
   const token = getAccessToken();
   if (token && auth !== false) headers.Authorization = `Bearer ${token}`;

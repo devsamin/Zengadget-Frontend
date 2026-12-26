@@ -4,7 +4,7 @@ import { Mail } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { run } from "@/lib/feedback";
-import { marketingService } from "@/services/admin-service";
+import { storefrontApi } from "@/services/api/storefront";
 
 export function Newsletter({ title }: { title: string }) {
   const [email, setEmail] = useState("");
@@ -21,7 +21,7 @@ export function Newsletter({ title }: { title: string }) {
         className="mx-auto mt-5 flex max-w-md flex-col gap-2 sm:flex-row"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (await run(() => marketingService.subscribe(email), "You're on the list!")) setEmail("");
+          if (await run(() => storefrontApi.subscribe(email.trim()), "You're on the list!")) setEmail("");
         }}
       >
         <label htmlFor="newsletter-email" className="sr-only">

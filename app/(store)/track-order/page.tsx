@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PageSkeleton } from "@/components/shared/states";
+import { PageLoader } from "@/components/shared/brand-loader";
 import { TrackOrderView } from "@/components/storefront/order-views";
 
 export const metadata: Metadata = { title: "Track order" };
 
 export default function TrackOrderPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageLoader />}>
       <TrackOrderView />
     </Suspense>
   );

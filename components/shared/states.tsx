@@ -51,13 +51,3 @@ export function GridSkeleton({ items = 8 }: { items?: number }) {
     </div>
   );
 }
-
-export function PageSkeleton() {
-  return (
-    <div className="container-page space-y-6 py-8" aria-busy="true" aria-label="Loading">
-      <Skeleton className="h-8 w-56" />
-      <Skeleton className="h-64 w-full rounded-2xl" />
-      <Skeleton className="h-40 w-full rounded-2xl" />
-    </div>
-  );
-}

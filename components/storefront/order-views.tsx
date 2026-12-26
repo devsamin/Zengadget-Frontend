@@ -6,8 +6,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { PageLoader } from "@/components/shared/brand-loader";
 import { Field } from "@/components/shared/field";
-import { EmptyState, PageSkeleton } from "@/components/shared/states";
+import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,7 +63,7 @@ export function ConfirmationView({ id }: { id: string }) {
   const paid = status.data?.paid ?? order?.paid ?? false;
 
   if (!order) {
-    if (isAuthenticated && fallback.isPending) return <PageSkeleton />;
+    if (isAuthenticated && fallback.isPending) return <PageLoader />;
     return (
       <div className="container-page py-10">
         <EmptyState icon={PackageSearch} title="Order details unavailable" description="Look it up with your order number and phone." action={{ label: "Track an order", href: "/track-order" }} />
