@@ -34,7 +34,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <SplashScreen logo={data?.settings.logo} />
           <TooltipProvider>{children}</TooltipProvider>
         </Providers>
-        <Toaster theme="light" position="bottom-right" richColors closeButton />
+        <Toaster theme="light" position="top-right" offset={{ top: 88, right: 24 }} mobileOffset={{ top: 72, left: 12, right: 12 }} closeButton />
       </body>
     </html>
   );

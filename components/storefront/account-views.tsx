@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { PageLoader } from "@/components/shared/brand-loader";
 import { Field } from "@/components/shared/field";
+import { Form } from "@/components/shared/form";
 import { EmptyState } from "@/components/shared/states";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { Button } from "@/components/ui/button";
+import { ActionButton, Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,9 +63,9 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-          <button type="button" onClick={() => logout()} className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted">
+          <ActionButton type="button" onClick={() => logout()} className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted">
             <LogOut className="size-4" /> Sign out
-          </button>
+          </ActionButton>
         </nav>
       </aside>
       <div className="min-w-0">{children}</div>
@@ -156,8 +157,8 @@ export function AccountOrderDetail({ id }: { id: string }) {
       </div>
       <OrderSummaryCard order={order} />
       {order.canCancel && (
-        <Button variant="destructive" disabled={cancel.isPending} onClick={() => run(() => cancel.mutateAsync(order.id), "Order cancelled")}>
-          {cancel.isPending ? "Cancelling…" : "Cancel order"}
+        <Button variant="destructive" onClick={() => run(() => cancel.mutateAsync(order.id), "Order cancelled")}>
+          Cancel order
         </Button>
       )}
     </div>
@@ -169,11 +170,10 @@ function ProfileForm({ customer }: { customer: Customer }) {
   const [form, setForm] = useState(customer);
   const [errors, setErrors] = useState<{ name?: string; email?: string; phone?: string }>({});
   return (
-    <form
+    <Form
       noValidate
       className="grid gap-4 rounded-2xl border p-5 sm:grid-cols-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
+      onSubmit={async () => {
         const next: typeof errors = {};
         if (form.name.trim().length < 3) next.name = "Enter your full name.";
         if (!isEmail(form.email)) next.email = "Enter a valid email address.";
@@ -221,7 +221,7 @@ function ProfileForm({ customer }: { customer: Customer }) {
           Save changes
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }
 
@@ -236,10 +236,9 @@ function PasswordForm() {
     ["newPasswordConfirm", "Confirm new password", "new-password"],
   ] as const;
   return (
-    <form
+    <Form
       className="grid gap-4 rounded-2xl border p-5 sm:grid-cols-3"
-      onSubmit={async (e) => {
-        e.preventDefault();
+      onSubmit={async () => {
         setBusy(true);
         // The API checks the rules (length, common passwords, match) and signs out other devices.
         if (await run(() => authApi.changePassword(form), "Password changed")) setForm(NO_PASSWORDS);
@@ -252,11 +251,11 @@ function PasswordForm() {
         </Field>
       ))}
       <div className="sm:col-span-3">
-        <Button type="submit" size="lg" disabled={busy}>
+        <Button type="submit" size="lg" loading={busy}>
           {busy ? "Saving…" : "Change password"}
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }
 

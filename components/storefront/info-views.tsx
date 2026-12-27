@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PageLoader } from "@/components/shared/brand-loader";
 import { Crumbs } from "@/components/shared/crumbs";
 import { Field } from "@/components/shared/field";
+import { Form } from "@/components/shared/form";
 import { ProductImage } from "@/components/shared/product-image";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
@@ -64,11 +65,10 @@ export function ContactView() {
             </p>
           </div>
         </div>
-        <form
+        <Form
           noValidate
           className="space-y-4 rounded-2xl border p-5"
           onSubmit={async (e) => {
-            e.preventDefault();
             const next: typeof errors = {};
             if (!form.name.trim()) next.name = "Tell us your name.";
             if (!isEmail(form.email)) next.email = "Enter a valid email address.";
@@ -89,10 +89,10 @@ export function ContactView() {
           <Field label="How can we help?" error={errors.message}>
             {(p) => <Textarea {...p} rows={5} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />}
           </Field>
-          <Button type="submit" size="lg" disabled={sending}>
+          <Button type="submit" size="lg" loading={sending}>
             {sending ? "Sending…" : "Send message"}
           </Button>
-        </form>
+        </Form>
       </div>
     </Frame>
   );

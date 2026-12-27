@@ -31,7 +31,7 @@ import { useState } from "react";
 import { Crumbs } from "@/components/shared/crumbs";
 import { Logo } from "@/components/shared/logo";
 import { EmptyState } from "@/components/shared/states";
-import { Button } from "@/components/ui/button";
+import { ActionButton, Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -215,9 +215,9 @@ function Notifications() {
         <div className="flex items-center justify-between border-b px-4 py-3">
           <p className="font-bold">Notifications</p>
           {unread > 0 && (
-            <button type="button" onClick={() => act(() => adminInsights.markNotificationsRead())} className="cursor-pointer text-xs font-semibold text-brand-ink hover:underline">
+            <ActionButton type="button" onClick={() => act(() => adminInsights.markNotificationsRead())} className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-ink hover:underline">
               Mark all read
-            </button>
+            </ActionButton>
           )}
         </div>
         <ul className="max-h-80 divide-y overflow-y-auto">

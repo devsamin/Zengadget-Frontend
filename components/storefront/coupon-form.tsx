@@ -3,19 +3,21 @@
 import { Tag, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { ActionButton, Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCartMutations } from "@/hooks/queries/use-cart";
 import { getApiErrorMessage } from "@/lib/api/errors";
+import { run } from "@/lib/feedback";
 
 export function CouponForm({
   applied,
   result,
+  itemIds,
 }: {
-  /** Kept for the Phase 4 checkout caller; the server owns coupon validation now. */
-  subtotal?: number;
   applied: string;
   result: { ok: boolean; message: string } | null;
+  /** The cart lines being bought now. */
+  itemIds: number[];
 }) {
   const { applyCoupon, removeCoupon } = useCartMutations();
   const [code, setCode] = useState("");
@@ -26,9 +28,9 @@ export function CouponForm({
         <span className="flex gap-2">
           <Tag className="size-4 shrink-0" /> {result.message}
         </span>
-        <button type="button" onClick={() => removeCoupon.mutate()} className="cursor-pointer" aria-label="Remove coupon">
+        <ActionButton type="button" onClick={() => run(() => removeCoupon.mutateAsync(), "Coupon removed")} className="cursor-pointer" aria-label="Remove coupon">
           <X className="size-4" />
-        </button>
+        </ActionButton>
       </div>
     );
   }
@@ -36,15 +38,12 @@ export function CouponForm({
   const apply = async () => {
     const value = code.trim().toUpperCase();
     if (!value || applyCoupon.isPending) return;
+    if (!itemIds.length) return void toast.info("Select the items you want to buy first.");
     try {
-      // The server validates and returns the coupon result on the cart it sends back.
-      const cart = await applyCoupon.mutateAsync({ code: value });
-      if (cart.couponResult?.ok) {
-        toast.success(cart.couponResult.message);
-        setCode("");
-      } else {
-        toast.error(cart.couponResult?.message ?? "That coupon could not be applied.");
-      }
+      // The server refuses a coupon that does not fit; the saving then shows in the totals.
+      await applyCoupon.mutateAsync({ code: value, itemIds });
+      toast.success(`Coupon ${value} applied`);
+      setCode("");
     } catch (error) {
       toast.error(getApiErrorMessage(error, "That coupon could not be applied."));
     }
@@ -65,7 +64,7 @@ export function CouponForm({
         aria-label="Coupon code"
         className="uppercase placeholder:normal-case"
       />
-      <Button type="button" variant="outline" className="h-10" onClick={apply} disabled={applyCoupon.isPending}>
+      <Button type="button" variant="outline" className="h-10" onClick={apply} loading={applyCoupon.isPending}>
         Apply
       </Button>
     </div>

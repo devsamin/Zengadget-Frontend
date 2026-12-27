@@ -21,6 +21,7 @@ export const homeKeys = {
 export const cartKeys = {
   all: ["cart"] as const,
   current: (area: string) => [...cartKeys.all, area] as const,
+  preview: (area: string, ...of: unknown[]) => [...cartKeys.all, area, "preview", ...of] as const,
 };
 
 export const wishlistKeys = {

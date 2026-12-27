@@ -120,13 +120,13 @@ export interface CheckoutResult {
 }
 
 export const ordersApi = {
-  /** Place an order from the current cart. Idempotency-Key makes a retry return the same order. */
+  /** Order the given cart lines; the rest stay in the cart. Idempotency-Key makes a retry return the same order. */
   async checkout(
-    input: { shipping: ShippingInfo; paymentMethod: PaymentMethod; idempotencyKey: string },
+    input: { shipping: ShippingInfo; paymentMethod: PaymentMethod; itemIds: number[]; idempotencyKey: string },
   ): Promise<CheckoutResult> {
     const data = await apiRequest<ApiCheckoutResponse>("/checkout/", {
       method: "POST",
-      body: { shipping: input.shipping, paymentMethod: input.paymentMethod },
+      body: { shipping: input.shipping, paymentMethod: input.paymentMethod, itemIds: input.itemIds },
       cartToken: true,
       headers: { "Idempotency-Key": input.idempotencyKey },
     });

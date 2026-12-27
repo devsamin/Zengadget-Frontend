@@ -83,6 +83,7 @@ function Form({ product, brands, categories }: { product?: AdminProduct; brands:
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (busy) return;
     const form = e.currentTarget;
     const next: Errors<Draft> = {};
     if (draft.name.trim().length < 3) next.name = "Give the product a descriptive name.";
@@ -132,7 +133,7 @@ function Form({ product, brands, categories }: { product?: AdminProduct; brands:
         <Button asChild variant="outline" className="h-10">
           <Link href="/admin/products">Cancel</Link>
         </Button>
-        <Button type="submit" className="h-10" disabled={busy}>
+        <Button type="submit" className="h-10" loading={busy}>
           {busy ? "Saving…" : "Save product"}
         </Button>
       </PageHeader>
@@ -314,7 +315,7 @@ function Form({ product, brands, categories }: { product?: AdminProduct; brands:
               </Field>
             </div>
           </Panel>
-          <Button type="submit" size="lg" className="w-full" disabled={busy}>
+          <Button type="submit" size="lg" className="w-full" loading={busy}>
             {busy ? "Saving…" : "Save product"}
           </Button>
         </div>

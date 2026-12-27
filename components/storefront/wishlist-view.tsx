@@ -34,7 +34,11 @@ export function WishlistView() {
       ) : products.length ? (
         <>
           {inStock.length > 1 && (
-            <Button variant="dark" className="mb-4" onClick={() => inStock.forEach((p) => addToCart(p))}>
+            <Button variant="dark" className="mb-4"
+              onClick={async () => {
+                for (const p of inStock) await addToCart(p);
+              }}
+            >
               <ShoppingBag /> Add all to cart
             </Button>
           )}

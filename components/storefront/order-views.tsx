@@ -41,7 +41,7 @@ function RetryPayment({ order, phone }: { order: OrderView; phone: string }) {
     }
   };
   return (
-    <Button onClick={retry} disabled={busy} size="lg" variant="dark">
+    <Button onClick={retry} loading={busy} size="lg" variant="dark">
       {busy ? "Starting payment…" : "Complete payment"}
     </Button>
   );
@@ -125,7 +125,7 @@ export function TrackOrderView() {
       >
         <Field label="Order number">{(p) => <Input {...p} required placeholder="ZG-10500" value={orderId} onChange={(e) => setOrderId(e.target.value)} />}</Field>
         <Field label="Mobile number">{(p) => <Input {...p} required type="tel" placeholder="01XXXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>
-        <Button type="submit" size="lg" className="h-10" disabled={track.isPending}>
+        <Button type="submit" size="lg" className="h-10" loading={track.isPending}>
           {track.isPending ? "Tracking…" : "Track"}
         </Button>
       </form>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Field } from "@/components/shared/field";
+import { Form } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,15 +20,13 @@ function useSettingsForm(settings: StoreSettings, success: string, validate?: (d
   const act = useAdminAction();
   const [draft, setDraft] = useState(settings);
   const set = (changes: Partial<StoreSettings>) => setDraft((d) => ({ ...d, ...changes }));
-  const submit = (keys: (keyof StoreSettings)[]) => (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = (keys: (keyof StoreSettings)[]) => () =>
     act(async () => {
       const problem = validate?.(draft);
       if (problem) throw new Error(problem);
       // Save only this form's fields so other tabs' edits are not overwritten.
       await adminContent.saveSettings(Object.fromEntries(keys.map((k) => [k, draft[k]])));
     }, success);
-  };
   return { draft, set, submit };
 }
 
@@ -38,17 +37,17 @@ function withSettings(Form: (props: { settings: StoreSettings }) => React.ReactN
   };
 }
 
-function SettingsForm({ title, description, onSubmit, children }: { title: string; description?: string; onSubmit: (e: React.FormEvent) => void; children: React.ReactNode }) {
+function SettingsForm({ title, description, onSubmit, children }: { title: string; description?: string; onSubmit: () => unknown; children: React.ReactNode }) {
   const isAdmin = useRole()("admin");
   return (
     <Panel title={title} description={description}>
-      <form onSubmit={onSubmit} className="max-w-2xl">
+      <Form onSubmit={onSubmit} className="max-w-2xl">
         <fieldset disabled={!isAdmin} className="space-y-4">
           {children}
           <Button type="submit">Save changes</Button>
         </fieldset>
         {!isAdmin && <p className="mt-3 text-xs text-muted-foreground">Only an admin can change store settings.</p>}
-      </form>
+      </Form>
     </Panel>
   );
 }

@@ -35,7 +35,7 @@ function Sections({ sections, categories }: { sections: HomeSection[]; categorie
   const move = (index: number, dir: -1 | 1) => {
     const next = [...sections];
     [next[index], next[index + dir]] = [next[index + dir], next[index]];
-    save(next);
+    return save(next);
   };
 
   const unused = categories.filter((c) => c.visible && !sections.some((s) => s.categoryId === c.id));

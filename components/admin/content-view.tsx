@@ -3,6 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Field } from "@/components/shared/field";
+import { Form } from "@/components/shared/form";
 import { ProductImage } from "@/components/shared/product-image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,19 +65,18 @@ function Announcement({ content }: { content: Pick<SiteContent, "announcement"> 
   const [messages, setMessages] = useState(content.announcement.messages.join("\n"));
   return (
     <Panel title="Announcement bar" description="The thin strip above the header. Messages rotate.">
-      <form
+      <Form
         className="max-w-xl space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          act(() => adminContent.saveContent({ announcement: { active, messages: messages.split("\n").map((m) => m.trim()).filter(Boolean) } }), "Announcement updated");
-        }}
+        onSubmit={() =>
+          act(() => adminContent.saveContent({ announcement: { active, messages: messages.split("\n").map((m) => m.trim()).filter(Boolean) } }), "Announcement updated")
+        }
       >
         <Toggle label="Show announcement bar" checked={active} onChange={setActive} />
         <Field label="Messages" hint="One per line.">
           {(p) => <Textarea {...p} rows={5} value={messages} onChange={(e) => setMessages(e.target.value)} />}
         </Field>
         <Button type="submit">Save announcement</Button>
-      </form>
+      </Form>
     </Panel>
   );
 }
@@ -88,12 +88,11 @@ function FooterEditor({ content }: { content: Pick<SiteContent, "footer"> }) {
     setFooter((f) => ({ ...f, columns: f.columns.map((c, i) => (i === index ? { ...c, ...changes } : c)) }));
 
   return (
-    <form
+    <Form
       className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
+      onSubmit={() => {
         const columns = footer.columns.map((c) => ({ ...c, links: c.links.filter((l) => l.label.trim() && l.href.trim()) }));
-        act(async () => {
+        return act(async () => {
           if (columns.some((c) => c.links.some((l) => !l.href.startsWith("/") && !l.href.startsWith("https://")))) {
             throw new Error("Links must start with / or https://");
           }
@@ -132,7 +131,7 @@ function FooterEditor({ content }: { content: Pick<SiteContent, "footer"> }) {
         ))}
       </div>
       <Button type="submit">Save footer</Button>
-    </form>
+    </Form>
   );
 }
 

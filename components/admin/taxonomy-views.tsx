@@ -5,6 +5,7 @@ import { useState } from "react";
 import { CATEGORY_ICONS, CategoryIcon } from "@/components/shared/category-icon";
 import { Confirm } from "@/components/shared/confirm-button";
 import { Field } from "@/components/shared/field";
+import { Form } from "@/components/shared/form";
 import { ProductImage } from "@/components/shared/product-image";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ export function FormDialog({
   title: string;
   description?: string;
   onClose: () => void;
-  onSubmit: (form: HTMLFormElement) => void;
+  onSubmit: (form: HTMLFormElement) => unknown;
   children: React.ReactNode;
   submitLabel?: string;
 }) {
@@ -43,11 +44,8 @@ export function FormDialog({
           <DialogTitle className="text-lg font-bold">{title}</DialogTitle>
           <DialogDescription className={description ? undefined : "sr-only"}>{description ?? title}</DialogDescription>
         </DialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSubmit(e.currentTarget);
-          }}
+        <Form
+          onSubmit={(e) => onSubmit(e.currentTarget)}
           className="space-y-4"
         >
           {children}
@@ -57,7 +55,7 @@ export function FormDialog({
             </Button>
             <Button type="submit">{submitLabel}</Button>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

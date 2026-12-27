@@ -171,6 +171,71 @@
   }
 }
 
+/* Notifications (sonner). The selectors outrank the library's own styles, which are not layered. */
+[data-sonner-toaster].toaster {
+  font-family: inherit;
+}
+[data-sonner-toast][data-styled="true"].cn-toast {
+  --tone: var(--ink);
+  font-family: inherit;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: 1rem;
+  box-shadow: 0 2px 6px rgb(22 24 28 / 0.06), 0 24px 48px -20px rgb(22 24 28 / 0.35);
+}
+[data-sonner-toast].cn-toast[data-type="success"] {
+  --tone: #15803d;
+}
+[data-sonner-toast].cn-toast[data-type="error"] {
+  --tone: var(--destructive);
+}
+[data-sonner-toast].cn-toast[data-type="warning"] {
+  --tone: #b45309;
+}
+[data-sonner-toast].cn-toast[data-type="info"] {
+  --tone: #2a6fdb;
+}
+[data-sonner-toast][data-styled="true"].cn-toast [data-icon] {
+  display: grid;
+  place-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: 0;
+  border-radius: 999px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, white);
+}
+[data-sonner-toast][data-styled="true"].cn-toast [data-icon] svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+}
+[data-sonner-toast][data-styled="true"].cn-toast [data-title] {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+[data-sonner-toast][data-styled="true"].cn-toast [data-description] {
+  margin-top: 0.125rem;
+  color: var(--muted-foreground);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+[data-sonner-toast][data-styled="true"].cn-toast [data-button] {
+  height: 2rem;
+  padding-inline: 0.875rem;
+  border-radius: 999px;
+  font-weight: 700;
+  color: white;
+  background: var(--ink);
+}
+[data-sonner-toast][data-styled="true"].cn-toast [data-close-button] {
+  right: 0;
+  left: auto;
+  transform: translate(35%, -35%);
+}
+
 /* The swooshes sweep into place around the Z, rest as the real logo, then sweep on. */
 @keyframes loader-orbit {
   0% {

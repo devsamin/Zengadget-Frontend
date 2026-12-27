@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageLoader } from "@/components/shared/brand-loader";
 import { Crumbs } from "@/components/shared/crumbs";
+import { Form } from "@/components/shared/form";
 import { ProductImage } from "@/components/shared/product-image";
 import { RatingSummary, Stars } from "@/components/shared/rating";
 import { SectionHeading } from "@/components/shared/section-heading";
@@ -105,10 +106,9 @@ function ReviewForm({ slug }: { slug: string }) {
     return <p className="rounded-2xl bg-brand-soft p-5 text-sm font-semibold text-brand-ink">Thanks! Your review will appear once our team approves it.</p>;
   }
   return (
-    <form
+    <Form
       className="space-y-3 rounded-2xl border p-5"
       onSubmit={async (e) => {
-        e.preventDefault();
         const data = new FormData(e.currentTarget);
         const title = String(data.get("title")).trim();
         const comment = String(data.get("comment")).trim();
@@ -139,7 +139,7 @@ function ReviewForm({ slug }: { slug: string }) {
       <Button type="submit" variant="dark">
         Submit review
       </Button>
-    </form>
+    </Form>
   );
 }
 

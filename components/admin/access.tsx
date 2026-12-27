@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageLoader } from "@/components/shared/brand-loader";
 import { Field } from "@/components/shared/field";
+import { Form } from "@/components/shared/form";
 import { Logo } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,10 +29,9 @@ function SignIn() {
   const [form, setForm] = useState({ identifier: "", password: "" });
   const [busy, setBusy] = useState(false);
   return (
-    <form
+    <Form
       className="w-full max-w-sm space-y-4 rounded-2xl border bg-card p-6"
-      onSubmit={async (e) => {
-        e.preventDefault();
+      onSubmit={async () => {
         setBusy(true);
         await run(() => login({ identifier: form.identifier.trim(), password: form.password }));
         setBusy(false);
@@ -48,7 +48,7 @@ function SignIn() {
       <Field label="Password">
         {(p) => <Input {...p} required type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />}
       </Field>
-      <Button type="submit" size="lg" className="w-full" disabled={busy}>
+      <Button type="submit" size="lg" className="w-full" loading={busy}>
         <Lock /> {busy ? "Signing in…" : "Sign in"}
       </Button>
       <p className="text-center text-xs">
@@ -56,7 +56,7 @@ function SignIn() {
           Forgot password?
         </Link>
       </p>
-    </form>
+    </Form>
   );
 }
 

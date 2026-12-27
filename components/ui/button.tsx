@@ -1,7 +1,11 @@
+"use client"
+
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { Loader2Icon } from "lucide-react"
 import { Slot } from "radix-ui"
+import { FormPendingContext, usePending } from "@/hooks/use-pending"
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding cursor-pointer text-sm font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -41,17 +45,48 @@ const buttonVariants = cva(
   }
 )
 
+/**
+ * A <button> that shows its own progress. If `onClick` returns a promise, or it submits a <Form>
+ * that is still working, a spinner takes the place of its icon and further presses are ignored.
+ * Pass `loading` to control it by hand. Unstyled; use Button for the standard looks.
+ */
+function ActionButton({
+  loading,
+  onClick,
+  children,
+  className,
+  ...props
+}: React.ComponentProps<"button"> & { loading?: boolean }) {
+  const [pending, press] = usePending(onClick)
+  const submitting = React.useContext(FormPendingContext) && props.type === "submit"
+  const busy = loading || pending || submitting
+
+  return (
+    <button
+      {...props}
+      // Not `disabled`: that would drop keyboard focus and grey the button out mid-action.
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
+      className={cn("aria-busy:cursor-wait aria-busy:[&>svg:not([data-spinner])]:hidden", className)}
+      onClick={busy ? (event) => event.preventDefault() : press}
+    >
+      {busy && <Loader2Icon data-spinner className="size-4 shrink-0 animate-spin" aria-hidden="true" />}
+      {children}
+    </button>
+  )
+}
+
 function Button({
   className,
   variant = "default",
   size = "default",
   asChild = false,
   ...props
-}: React.ComponentProps<"button"> &
+}: React.ComponentProps<typeof ActionButton> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
   }) {
-  const Comp = asChild ? Slot.Root : "button"
+  const Comp = asChild ? Slot.Root : ActionButton
 
   return (
     <Comp
@@ -64,4 +99,4 @@ function Button({
   )
 }
 
-export { Button, buttonVariants }
+export { ActionButton, Button, buttonVariants }

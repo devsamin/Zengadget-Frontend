@@ -80,7 +80,7 @@ function Banners({ banners, placement }: { banners: Banner[]; placement: BannerP
   const move = (index: number, dir: -1 | 1) => {
     const next = [...list];
     [next[index], next[index + dir]] = [next[index + dir], next[index]];
-    act(() => Promise.all(next.map((b, i) => adminMarketing.saveBanner({ ...b, order: i + 1 }))));
+    return act(() => Promise.all(next.map((b, i) => adminMarketing.saveBanner({ ...b, order: i + 1 }))));
   };
 
   return (

@@ -85,6 +85,12 @@ export const cartApi = {
     return mapCart(data);
   },
 
+  /** The cart as if it held only these lines: exact totals for what is being bought now. */
+  async preview(itemIds: number[], area: DeliveryArea = "inside"): Promise<CartState> {
+    const data = await apiRequest<ApiCart>("/cart/", { cartToken: true, params: { area, items: itemIds.join(",") } });
+    return mapCart(data);
+  },
+
   async add(productId: string, variantId: string | null, qty: number, area: DeliveryArea = "inside"): Promise<CartState> {
     const data = await apiRequest<ApiCart>("/cart/items/", {
       method: "POST",
@@ -114,10 +120,11 @@ export const cartApi = {
     return this.get(area);
   },
 
-  async applyCoupon(code: string, area: DeliveryArea = "inside"): Promise<CartState> {
+  /** `itemIds`: the lines being bought, which the coupon's minimum spend is checked against. */
+  async applyCoupon(code: string, itemIds: number[], area: DeliveryArea = "inside"): Promise<CartState> {
     const data = await apiRequest<ApiCart>("/cart/coupon/", {
       method: "PUT",
-      body: { code: code.trim().toUpperCase() },
+      body: { code: code.trim().toUpperCase(), itemIds },
       ...cartOpts(area),
     });
     return mapCart(data);

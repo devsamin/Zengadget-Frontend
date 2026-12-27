@@ -23,7 +23,8 @@ export function OrderTimeline({ order }: { order: Order }) {
         const event = [...order.history].reverse().find((h) => h.status === step);
         return (
           <li key={step} className="relative flex flex-1 items-center gap-3 sm:flex-col sm:gap-2 sm:text-center" aria-current={i === reached ? "step" : undefined}>
-            {i > 0 && <span className={cn("absolute top-4 right-1/2 hidden h-0.5 w-full sm:block", done ? "bg-brand" : "bg-border")} />}
+            {/* Runs between two circles: each end stops 6px short of the 16px-radius circle. */}
+            {i > 0 && <span className={cn("absolute top-[15px] right-[calc(50%+1.375rem)] left-[calc(-50%+1.375rem)] hidden h-0.5 rounded-full sm:block", done ? "bg-brand" : "bg-border")} />}
             <span className={cn("relative grid size-8 shrink-0 place-items-center rounded-full border-2 text-xs font-bold", done ? "border-brand bg-brand text-ink" : "bg-background text-muted-foreground")}>
               {done ? <Check className="size-4" /> : i + 1}
             </span>

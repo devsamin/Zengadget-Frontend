@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Confirm } from "@/components/shared/confirm-button";
 import { ProductImage } from "@/components/shared/product-image";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { Button } from "@/components/ui/button";
+import { ActionButton, Button } from "@/components/ui/button";
 import { LOW_STOCK_THRESHOLD } from "@/constants";
 import { useAdminAction, useAdminBrands, useAdminCategories, useAdminProducts } from "@/hooks/queries/use-admin";
 import { categoryFamily } from "@/lib/catalog";
@@ -80,7 +80,7 @@ function Products({ products, categories, brands }: { products: AdminProduct[]; 
       key: "featured",
       header: "Featured",
       cell: (p) => (
-        <button
+        <ActionButton
           type="button"
           onClick={() => act(() => adminCatalog.saveProduct({ featured: !p.featured }, p.id), p.featured ? "Removed from featured" : "Marked as featured")}
           className="grid size-8 cursor-pointer place-items-center rounded-lg hover:bg-muted"
@@ -88,7 +88,7 @@ function Products({ products, categories, brands }: { products: AdminProduct[]; 
           aria-label={`Featured: ${p.name}`}
         >
           <Star className={cn("size-4", p.featured ? "fill-amber-400 text-amber-500" : "text-muted-foreground")} />
-        </button>
+        </ActionButton>
       ),
     },
     {

@@ -1,12 +1,12 @@
 "use client";
 
 import { Check, Heart, ShoppingBag, Zap } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Price } from "@/components/shared/price";
 import { QuantityStepper } from "@/components/shared/quantity-stepper";
 import { Button } from "@/components/ui/button";
 import { LOW_STOCK_THRESHOLD } from "@/constants";
+import { useBriefly } from "@/hooks/use-pending";
 import { money } from "@/lib/format";
 import { useShopActions } from "@/lib/shop-actions";
 import { cn } from "@/lib/utils";
@@ -24,10 +24,10 @@ export function StockBadge({ stock }: { stock: number }) {
 
 /** Variant choice, quantity and buy actions. Shared by quick view and the product page. */
 export function PurchasePanel({ product, onNavigate }: { product: ProductView; onNavigate?: () => void }) {
-  const router = useRouter();
-  const { addToCart, toggleWishlist, isWished } = useShopActions();
+  const { addToCart, buyNow, toggleWishlist, isWished } = useShopActions();
   const [chosen, setChosen] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
+  const [added, showAdded] = useBriefly();
 
   const variant =
     product.variants.find((v) => v.id === chosen) ?? product.variants.find((v) => v.stock > 0) ?? product.variants[0];
@@ -38,7 +38,9 @@ export function PurchasePanel({ product, onNavigate }: { product: ProductView; o
   const quantity = Math.min(qty, Math.max(1, stock));
   const wished = isWished(product.id);
 
-  const add = () => addToCart(product, variant?.id ?? null, quantity);
+  const add = async () => {
+    if (await addToCart(product, variant?.id ?? null, quantity)) showAdded();
+  };
 
   return (
     <div className="space-y-5">
@@ -86,7 +88,7 @@ export function PurchasePanel({ product, onNavigate }: { product: ProductView; o
       <div className="flex flex-wrap items-center gap-3">
         <QuantityStepper value={quantity} max={Math.max(1, stock)} onChange={setQty} />
         <Button size="lg" variant="dark" className="min-w-40 flex-1" onClick={add} disabled={!stock}>
-          <ShoppingBag /> Add to cart
+          {added ? <Check className="text-brand" /> : <ShoppingBag />} {added ? "Added to cart" : "Add to cart"}
         </Button>
         <Button
           variant="outline"
@@ -103,10 +105,7 @@ export function PurchasePanel({ product, onNavigate }: { product: ProductView; o
         className="w-full"
         disabled={!stock}
         onClick={async () => {
-          if (await add()) {
-            onNavigate?.();
-            router.push("/checkout");
-          }
+          if (await buyNow(product, variant?.id ?? null, quantity)) onNavigate?.();
         }}
       >
         <Zap className="fill-current" /> Buy now

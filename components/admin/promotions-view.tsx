@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/shared/confirm-button";
 import { Field } from "@/components/shared/field";
+import { Form } from "@/components/shared/form";
 import { ProductImage } from "@/components/shared/product-image";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -144,10 +145,9 @@ function Discounts({ discounts, categories, brands }: { discounts: AdminDiscount
   return (
     <div className="grid gap-4 xl:grid-cols-[22rem_1fr]">
       <Panel title="New discount" description="Applies to every product in a category or brand. The lowest price always wins.">
-        <form
+        <Form
           className="space-y-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
+          onSubmit={async () => {
             if (!draft.targetId) return void toast.error("Choose what the discount applies to.");
             if (!draft.percent || draft.percent > 90) return void toast.error("Enter a percentage between 1 and 90.");
             const name = draft.name.trim() || `${draft.percent}% off ${targets.find((t) => t.id === draft.targetId)?.name}`;
@@ -175,7 +175,7 @@ function Discounts({ discounts, categories, brands }: { discounts: AdminDiscount
           <Button type="submit" className="w-full">
             Create discount
           </Button>
-        </form>
+        </Form>
       </Panel>
       <Panel title="Discount rules">
         <ul className="space-y-2">

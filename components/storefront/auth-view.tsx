@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Field } from "@/components/shared/field";
-import { Button } from "@/components/ui/button";
+import { Form } from "@/components/shared/form";
+import { ActionButton, Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/errors";
@@ -90,11 +91,10 @@ export function LoginView() {
       image="/images/products/airpods-toss.jpg"
       headline="Your gadgets, right where you left them."
     >
-      <form
+      <Form
         noValidate
         className="mt-5 space-y-4"
         onSubmit={async (e) => {
-          e.preventDefault();
           const next: typeof errors = {};
           if (!isEmail(identifier) && !isBdPhone(identifier)) next.identifier = "Enter a valid email or mobile number.";
           if (password.length < 1) next.password = "Enter your password.";
@@ -119,10 +119,10 @@ export function LoginView() {
             Forgot password?
           </Link>
         </div>
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </Button>
-      </form>
+      </Form>
       <p className="mt-5 text-center text-sm text-muted-foreground">
         New here?{" "}
         <Link href="/register" className="font-bold text-brand-ink hover:underline">
@@ -157,11 +157,10 @@ export function RegisterView() {
       image="/images/products/watch-wrist.jpg"
       headline="Smart gadgets. Smarter living."
     >
-      <form
+      <Form
         noValidate
         className="mt-5 space-y-4"
         onSubmit={async (e) => {
-          e.preventDefault();
           const next: typeof errors = {};
           if (form.name.trim().length < 3) next.name = "Enter your full name.";
           if (!isEmail(form.email)) next.email = "Enter a valid email address.";
@@ -210,10 +209,10 @@ export function RegisterView() {
         <Field label="Confirm password" error={errors.confirm}>
           {(p) => <Input {...p} type="password" autoComplete="new-password" {...bind("confirm")} />}
         </Field>
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>
           {busy ? "Creating account…" : "Create account"}
         </Button>
-      </form>
+      </Form>
       <p className="mt-5 text-center text-sm text-muted-foreground">
         Already registered?{" "}
         <Link href="/login" className="font-bold text-brand-ink hover:underline">
@@ -236,11 +235,10 @@ function VerifyEmailStep({ email, onVerified }: { email: string; onVerified: () 
       image="/images/products/watch-wrist.jpg"
       headline="One quick step to secure your account."
     >
-      <form
+      <Form
         noValidate
         className="mt-5 space-y-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
+        onSubmit={async () => {
           if (!/^\d{6}$/.test(otp)) {
             setError("Enter the 6-digit code.");
             return;
@@ -265,17 +263,17 @@ function VerifyEmailStep({ email, onVerified }: { email: string; onVerified: () 
             />
           )}
         </Field>
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>
           {busy ? "Verifying…" : "Verify email"}
         </Button>
-        <button
+        <ActionButton
           type="button"
           onClick={() => run(() => authApi.resendVerification(email), "A new code is on its way")}
-          className="w-full cursor-pointer text-center text-sm font-semibold text-brand-ink hover:underline"
+          className="flex w-full cursor-pointer items-center justify-center gap-2 text-sm font-semibold text-brand-ink hover:underline"
         >
           Resend code
-        </button>
-      </form>
+        </ActionButton>
+      </Form>
     </AuthShell>
   );
 }
@@ -296,11 +294,10 @@ export function ForgotPasswordView() {
       image="/images/products/airpods-toss.jpg"
       headline="Back into your account in a moment."
     >
-      <form
+      <Form
         noValidate
         className="mt-5 space-y-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
+        onSubmit={async () => {
           if (!isEmail(email)) {
             setError("Enter a valid email address.");
             return;
@@ -316,7 +313,7 @@ export function ForgotPasswordView() {
         <Button type="submit" size="lg" className="w-full">
           Send reset code
         </Button>
-      </form>
+      </Form>
       <p className="mt-5 text-center text-sm text-muted-foreground">
         <Link href="/login" className="font-bold text-brand-ink hover:underline">
           Back to sign in
@@ -343,11 +340,10 @@ function ResetPasswordStep({ email }: { email: string }) {
       image="/images/products/airpods-toss.jpg"
       headline="Back into your account in a moment."
     >
-      <form
+      <Form
         noValidate
         className="mt-5 space-y-4"
         onSubmit={async (e) => {
-          e.preventDefault();
           const next: typeof errors = {};
           if (!/^\d{6}$/.test(form.otp)) next.otp = "Enter the 6-digit code.";
           if (form.password.length < 8) next.password = "Use at least 8 characters.";
@@ -381,10 +377,10 @@ function ResetPasswordStep({ email }: { email: string }) {
         <Field label="Confirm new password" error={errors.confirm}>
           {(p) => <Input {...p} type="password" autoComplete="new-password" {...bind("confirm")} />}
         </Field>
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>
           {busy ? "Saving…" : "Reset password"}
         </Button>
-      </form>
+      </Form>
     </AuthShell>
   );
 }

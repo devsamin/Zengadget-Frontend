@@ -1,10 +1,12 @@
 "use client";
 
-import { Eye, Heart, ShoppingBag, Star } from "lucide-react";
+import { Check, Eye, Heart, ShoppingBag, Star } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Price } from "@/components/shared/price";
 import { ProductImage } from "@/components/shared/product-image";
+import { ActionButton } from "@/components/ui/button";
+import { useBriefly } from "@/hooks/use-pending";
 import { useShopActions } from "@/lib/shop-actions";
 import { cn } from "@/lib/utils";
 import type { ProductView } from "@/types";
@@ -13,6 +15,7 @@ import { QuickView } from "./quick-view";
 export function ProductCard({ product, eager }: { product: ProductView; eager?: boolean }) {
   const { addToCart, toggleWishlist, isWished } = useShopActions();
   const [preview, setPreview] = useState(false);
+  const [added, showAdded] = useBriefly();
   const wished = isWished(product.id);
   const soldOut = product.stock === 0;
   const href = `/products/${product.slug}`;
@@ -39,7 +42,7 @@ export function ProductCard({ product, eager }: { product: ProductView; eager?: 
           )}
         </div>
         <div className="absolute top-2 right-2 flex flex-col gap-1.5">
-          <button
+          <ActionButton
             type="button"
             onClick={() => toggleWishlist(product)}
             className={action}
@@ -47,7 +50,7 @@ export function ProductCard({ product, eager }: { product: ProductView; eager?: 
             aria-label={wished ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
           >
             <Heart className={cn("size-4", wished && "fill-destructive text-destructive")} />
-          </button>
+          </ActionButton>
           <button
             type="button"
             onClick={() => setPreview(true)}
@@ -76,15 +79,17 @@ export function ProductCard({ product, eager }: { product: ProductView; eager?: 
         </h3>
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           <Price price={product.price} compareAt={product.compareAt} className="flex-col gap-0 leading-tight" />
-          <button
+          <ActionButton
             type="button"
             disabled={soldOut}
-            onClick={() => addToCart(product)}
+            onClick={async () => {
+              if (await addToCart(product)) showAdded();
+            }}
             className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-ink text-white transition hover:bg-brand hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
             aria-label={`Add ${product.name} to cart`}
           >
-            <ShoppingBag className="size-4" />
-          </button>
+            {added ? <Check className="size-4 text-brand" /> : <ShoppingBag className="size-4" />}
+          </ActionButton>
         </div>
       </div>
 

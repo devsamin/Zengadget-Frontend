@@ -2,6 +2,7 @@
 
 import { Mail } from "lucide-react";
 import { useState } from "react";
+import { Form } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
 import { run } from "@/lib/feedback";
 import { storefrontApi } from "@/services/api/storefront";
@@ -17,10 +18,9 @@ export function Newsletter({ title }: { title: string }) {
       <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
         Flash sale alerts and new arrivals, about twice a month. Unsubscribe whenever you like.
       </p>
-      <form
+      <Form
         className="mx-auto mt-5 flex max-w-md flex-col gap-2 sm:flex-row"
-        onSubmit={async (e) => {
-          e.preventDefault();
+        onSubmit={async () => {
           if (await run(() => storefrontApi.subscribe(email.trim()), "You're on the list!")) setEmail("");
         }}
       >
@@ -39,7 +39,7 @@ export function Newsletter({ title }: { title: string }) {
         <Button type="submit" variant="dark" size="lg" className="rounded-full">
           Subscribe
         </Button>
-      </form>
+      </Form>
     </section>
   );
 }

@@ -19,7 +19,7 @@ export function QuantityStepper({
     size === "sm" ? "size-8" : "size-11",
   );
   return (
-    <div className="inline-flex items-center overflow-hidden rounded-xl border bg-background" role="group" aria-label="Quantity">
+    <div className="inline-flex w-fit shrink-0 items-center overflow-hidden rounded-xl border bg-background" role="group" aria-label="Quantity">
       <button type="button" className={button} onClick={() => onChange(value - 1)} disabled={value <= 1} aria-label="Decrease quantity">
         <Minus className="size-3.5" />
       </button>

@@ -2,7 +2,8 @@
 
 import { Banknote, CreditCard, Info, Lock, ShoppingBag, Smartphone } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/shared/brand-loader";
@@ -16,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { CITIES, PAYMENT_LABELS } from "@/constants";
 import { cartKeys, orderKeys } from "@/hooks/queries/keys";
-import { useCart } from "@/hooks/queries/use-cart";
+import { useSelectedCart } from "@/hooks/queries/use-cart";
 import { useStoreSettings } from "@/hooks/queries/use-storefront";
 import { useCurrentCustomer } from "@/hooks/use-store";
 import { getApiErrorMessage } from "@/lib/api/errors";
@@ -32,7 +33,7 @@ import { TotalRows } from "./order-parts";
 
 const ICONS = { cod: Banknote, bkash: Smartphone, nagad: Smartphone, card: CreditCard };
 
-function CheckoutForm({ customer }: { customer: Customer | null }) {
+function CheckoutForm({ customer, only }: { customer: Customer | null; only: string | null }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: settings } = useStoreSettings();
@@ -54,7 +55,8 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState<Errors<ShippingInfo> & { terms?: string }>({});
   const [busy, setBusy] = useState(false);
-  const cart = useCart(form.area);
+  const cart = useSelectedCart(form.area, only);
+  const later = cart.allLines.length - cart.lines.length;
   // One idempotency key per checkout attempt; a retry after a network hiccup reuses it so
   // the backend returns the same order instead of creating a duplicate.
   const idempotencyKey = useRef<string | null>(null);
@@ -66,6 +68,7 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
     const next: typeof errors = {};
     if (form.name.trim().length < 3) next.name = "Enter your full name.";
     if (!isBdPhone(form.phone)) next.phone = "Enter a valid Bangladeshi mobile number, e.g. 01712345678.";
@@ -89,6 +92,7 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
       const { order, payment } = await ordersApi.checkout({
         shipping,
         paymentMethod: method,
+        itemIds: cart.lines.map((l) => l.id),
         idempotencyKey: idempotencyKey.current,
       });
       setPlacedOrder(order, shipping.phone);
@@ -116,7 +120,7 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-[1fr_24rem]">
+    <form onSubmit={submit} noValidate className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="space-y-6">
         <section className="rounded-2xl border p-5">
           <h2 className="font-extrabold">1. Delivery details</h2>
@@ -213,8 +217,18 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
             </li>
           ))}
         </ul>
-        <CouponForm applied={cart.couponCode} result={cart.couponResult} />
-        <TotalRows subtotal={cart.subtotal} discount={cart.discount} delivery={cart.delivery} total={cart.total} couponCode={cart.couponCode} />
+        {later > 0 && !busy && (
+          <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">
+            {later} other {later === 1 ? "item stays" : "items stay"} in your cart for later.{" "}
+            <Link href="/cart" className="font-semibold text-brand-ink hover:underline">
+              Change
+            </Link>
+          </p>
+        )}
+        <CouponForm applied={cart.couponCode} result={cart.couponResult} itemIds={cart.lines.map((l) => l.id)} />
+        <div className={cn("transition-opacity", cart.isUpdating && "opacity-50")} aria-busy={cart.isUpdating}>
+          <TotalRows subtotal={cart.subtotal} discount={cart.discount} delivery={cart.delivery} total={cart.total} couponCode={cart.discount ? cart.couponCode : ""} />
+        </div>
         <div>
           <label className="flex cursor-pointer items-start gap-2.5 text-xs">
             <Checkbox
@@ -229,7 +243,7 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
           </label>
           {errors.terms && <p className="mt-1 text-xs font-medium text-destructive">{errors.terms}</p>}
         </div>
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>
+        <Button type="submit" size="lg" className="w-full" loading={busy || cart.isUpdating}>
           <Lock /> {busy ? "Placing order…" : `Place order · ${money(cart.total)}`}
         </Button>
       </aside>
@@ -239,7 +253,8 @@ function CheckoutForm({ customer }: { customer: Customer | null }) {
 
 export function CheckoutView() {
   const customer = useCurrentCustomer();
-  const cart = useCart();
+  const only = useSearchParams().get("item"); // set by "Buy now"
+  const cart = useSelectedCart("inside", only);
   // Keeps the form on screen while the cart empties during redirect after ordering.
   const [started, setStarted] = useState(false);
   if (cart.isPending) return <PageLoader />;
@@ -249,7 +264,9 @@ export function CheckoutView() {
     <div className="container-page py-6">
       <PageHeading title="Checkout" description={customer ? `Signed in as ${customer.name}.` : "No account needed."} />
       {cart.lines.length || started ? (
-        <CheckoutForm key={customer?.id ?? "guest"} customer={customer} />
+        <CheckoutForm key={customer?.id ?? "guest"} customer={customer} only={only} />
+      ) : cart.allLines.length ? (
+        <EmptyState icon={ShoppingBag} title="No items selected" description="Tick the items you want to buy now in your cart." action={{ label: "Go to cart", href: "/cart" }} />
       ) : (
         <EmptyState icon={ShoppingBag} title="Nothing to check out" description="Your cart is empty." action={{ label: "Browse products", href: "/products" }} />
       )}
