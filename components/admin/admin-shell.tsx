@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ExternalLink,
   FolderTree,
+  KeyRound,
   LayoutDashboard,
   LayoutTemplate,
   type LucideIcon,
@@ -23,6 +24,7 @@ import {
   Tag,
   Tags,
   UserCog,
+  UserRound,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -40,10 +42,11 @@ import { useAdminAction, useAdminProduct, useAdminCustomer, useAdminSearch, useN
 import { useAuth } from "@/hooks/use-auth";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { run } from "@/lib/feedback";
-import { formatDateTime, initials, money } from "@/lib/format";
+import { formatDateTime, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { adminInsights, type SearchResults } from "@/services/api/admin";
 import { AdminGate, type AdminRole, useRole } from "./access";
+import { ChangePasswordDialog } from "./change-password-dialog";
 
 const NAV: { group: string; items: { href: string; label: string; icon: LucideIcon; min?: AdminRole }[] }[] = [
   { group: "Overview", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard }, { href: "/admin/reports", label: "Reports", icon: BarChart3, min: "manager" }] },
@@ -240,40 +243,49 @@ function Notifications() {
 function ProfileMenu() {
   const { user, logout } = useAuth();
   const can = useRole();
+  const [changingPassword, setChangingPassword] = useState(false);
   if (!user) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" className="flex cursor-pointer items-center gap-2 rounded-xl p-1 pr-2 hover:bg-muted" aria-label="Admin menu">
-          <span className="grid size-8 place-items-center rounded-lg bg-ink text-xs font-bold text-brand">{initials(user.name)}</span>
-          <span className="hidden text-left leading-tight md:block">
-            <span className="block text-xs font-bold">{user.name}</span>
-            <span className="block text-[11px] text-muted-foreground capitalize">{user.role}</span>
-          </span>
-          <ChevronDown className="size-3.5 text-muted-foreground" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {can("manager") && (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="flex cursor-pointer items-center gap-2 rounded-xl p-1 pr-2 hover:bg-muted" aria-label="Admin menu">
+            <span className="grid size-9 place-items-center rounded-full bg-brand/25 text-brand-ink">
+              <UserRound className="size-5" />
+            </span>
+            <span className="hidden text-left leading-tight md:block">
+              <span className="block text-xs font-bold">{user.name}</span>
+              <span className="block text-[11px] text-muted-foreground capitalize">{user.role}</span>
+            </span>
+            <ChevronDown className="size-3.5 text-muted-foreground" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuLabel className="truncate">{user.email}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {can("manager") && (
+            <DropdownMenuItem asChild>
+              <Link href="/admin/settings?tab=profile">
+                <UserCog /> Profile settings
+              </Link>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={() => setChangingPassword(true)}>
+            <KeyRound /> Change password
+          </DropdownMenuItem>
           <DropdownMenuItem asChild>
-            <Link href="/admin/settings?tab=profile">
-              <UserCog /> Profile settings
+            <Link href="/">
+              <ExternalLink /> View storefront
             </Link>
           </DropdownMenuItem>
-        )}
-        <DropdownMenuItem asChild>
-          <Link href="/">
-            <ExternalLink /> View storefront
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => run(logout, "Signed out")}>
-          <LogOut /> Sign out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => run(logout, "Signed out")}>
+            <LogOut /> Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
+    </>
   );
 }
 

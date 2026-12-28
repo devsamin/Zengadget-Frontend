@@ -4,6 +4,7 @@ import { BadgeCheck, Flame, Headset, PackageCheck, ShieldCheck, Truck } from "lu
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductGrid, ProductRail } from "@/components/products/product-grid";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { PageLoader } from "@/components/shared/brand-loader";
 import { ProductImage } from "@/components/shared/product-image";
 import { Stars } from "@/components/shared/rating";
@@ -120,8 +121,8 @@ function BrandShowcase({ section }: { section: ApiHomeSection }) {
       <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-3">
         {brands.map((b) => (
           <li key={b.id}>
-            <Link href={`/brands/${b.slug}`} className="relative grid h-20 place-items-center rounded-2xl border bg-card px-2 text-center text-base font-extrabold tracking-tight text-ink/55 transition hover:border-brand hover:text-ink hover:shadow-card">
-              {b.logo ? <ProductImage src={b.logo} alt={b.name} sizes="160px" className="object-contain p-3" /> : b.name}
+            <Link href={`/brands/${b.slug}`} className="relative grid h-20 place-items-center rounded-2xl border bg-card px-3 text-center text-base font-extrabold tracking-tight text-ink/55 transition hover:border-brand hover:text-ink hover:shadow-card">
+              <BrandLogo brand={b} className="p-3" />
             </Link>
           </li>
         ))}

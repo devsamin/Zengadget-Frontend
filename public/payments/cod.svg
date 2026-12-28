@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40" role="img" aria-label="Cash">
+  <rect x="9" y="3" width="52" height="28" rx="5" fill="#8fa312"/>
+  <rect x="3" y="9" width="52" height="28" rx="5" fill="#bace27"/>
+  <rect x="7" y="13" width="44" height="20" rx="3" fill="none" stroke="#5c6907" stroke-width="1.6"/>
+  <circle cx="29" cy="23" r="7.4" fill="#5c6907"/>
+  <path d="M26 19.2c1.6 0 2 .8 2 2v4.4c0 1.500.9 2.200 2.100 2.200 1.700 0 2.900-1.300 2.900-2.900M25.800 22.300h5.200" fill="none" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/>
+  <circle cx="13" cy="23" r="1.700" fill="#5c6907"/><circle cx="45" cy="23" r="1.700" fill="#5c6907"/>
+</svg>

@@ -4,6 +4,7 @@ import { LayoutGrid, Tags } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ProductBrowser } from "@/components/products/product-browser";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { PageLoader } from "@/components/shared/brand-loader";
 import { CategoryIcon } from "@/components/shared/category-icon";
 import { Crumbs } from "@/components/shared/crumbs";
@@ -153,7 +154,7 @@ export function BrandsView() {
             <li key={b.id}>
               <Link href={`/brands/${b.slug}`} className="flex h-full flex-col rounded-2xl border bg-card p-5 transition hover:border-brand hover:shadow-lift">
                 <span className="relative flex h-10 items-center text-2xl font-extrabold tracking-tight">
-                  {b.logo ? <ProductImage src={b.logo} alt={b.name} sizes="160px" className="object-contain object-left" /> : b.name}
+                  <BrandLogo brand={b} className="object-left" />
                 </span>
                 <span className="mt-2 text-xs text-muted-foreground">{b.description}</span>
                 <span className="mt-auto pt-3 text-xs font-bold text-brand-ink">{b.productCount} products</span>

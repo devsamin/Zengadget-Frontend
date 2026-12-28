@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import type { ProductView } from "@/types";
 
 export function StockBadge({ stock }: { stock: number }) {
-  const tone = !stock ? "bg-destructive/10 text-destructive" : stock <= LOW_STOCK_THRESHOLD ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700";
+  const tone = !stock ? "bg-destructive/10 text-destructive" : stock <= LOW_STOCK_THRESHOLD ? "bg-amber-100 text-amber-800" : "bg-brand/25 text-brand-ink";
   return (
     <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold", tone)}>
       <span className="size-1.5 rounded-full bg-current" />

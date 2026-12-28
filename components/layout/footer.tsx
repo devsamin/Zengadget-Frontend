@@ -4,19 +4,11 @@ import { Banknote, Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-reac
 import Image from "next/image";
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
+import { PAYMENT_LOGOS } from "@/components/shared/payment-logos";
 import { SOCIAL_ICONS } from "@/components/shared/social-icons";
 import { PAYMENT_LABELS } from "@/constants";
 import { usePublicSettings } from "@/hooks/queries/use-storefront";
 import type { PaymentMethod, StoreSettings } from "@/types";
-
-const PAYMENT_LOGOS: Record<Exclude<PaymentMethod, "cod">, { src: string; alt: string; width: number; height: number }[]> = {
-  bkash: [{ src: "/payments/bkash.svg", alt: "bKash", width: 64, height: 28 }],
-  nagad: [{ src: "/payments/nagad.svg", alt: "Nagad", width: 70, height: 30 }],
-  card: [
-    { src: "/payments/visa.svg", alt: "Visa", width: 46, height: 15 },
-    { src: "/payments/mastercard.svg", alt: "Mastercard", width: 31, height: 24 },
-  ],
-};
 
 const BADGE = "flex h-9 min-w-16 items-center justify-center rounded-lg bg-white px-2.5 shadow-sm";
 

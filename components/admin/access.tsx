@@ -1,14 +1,12 @@
 "use client";
 
-import { Lock, ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { AuthBody, AuthField, AuthSubmit } from "@/components/shared/auth-form";
 import { PageLoader } from "@/components/shared/brand-loader";
-import { Field } from "@/components/shared/field";
 import { Form } from "@/components/shared/form";
-import { Logo } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { useHydrated } from "@/hooks/use-store";
 import type { UserRole } from "@/lib/api/types";
@@ -29,34 +27,27 @@ function SignIn() {
   const [form, setForm] = useState({ identifier: "", password: "" });
   const [busy, setBusy] = useState(false);
   return (
-    <Form
-      className="w-full max-w-sm space-y-4 rounded-2xl border bg-card p-6"
-      onSubmit={async () => {
-        setBusy(true);
-        await run(() => login({ identifier: form.identifier.trim(), password: form.password }));
-        setBusy(false);
-      }}
-    >
-      <Logo href="/" />
-      <div>
-        <h1 className="text-xl font-extrabold">Admin sign in</h1>
-        <p className="text-sm text-muted-foreground">Use a staff, manager or admin account.</p>
-      </div>
-      <Field label="Email or mobile number">
-        {(p) => <Input {...p} required autoComplete="username" value={form.identifier} onChange={(e) => setForm({ ...form, identifier: e.target.value })} />}
-      </Field>
-      <Field label="Password">
-        {(p) => <Input {...p} required type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />}
-      </Field>
-      <Button type="submit" size="lg" className="w-full" loading={busy}>
-        <Lock /> {busy ? "Signing in…" : "Sign in"}
-      </Button>
-      <p className="text-center text-xs">
-        <Link href="/forgot-password" className="font-semibold text-brand-ink hover:underline">
-          Forgot password?
-        </Link>
-      </p>
-    </Form>
+    <div className="w-full max-w-md rounded-3xl border bg-card py-4 shadow-card">
+      <AuthBody title="Admin sign in" subtitle="Use a staff, manager or admin account.">
+        <Form
+          className="space-y-5"
+          onSubmit={async () => {
+            setBusy(true);
+            await run(() => login({ identifier: form.identifier.trim(), password: form.password }));
+            setBusy(false);
+          }}
+        >
+          <AuthField label="Email or mobile number" required autoComplete="username" value={form.identifier} onChange={(e) => setForm({ ...form, identifier: e.target.value })} />
+          <AuthField label="Password" required type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          <div className="-mt-2 text-right">
+            <Link href="/forgot-password" className="text-xs font-semibold text-brand-ink hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+          <AuthSubmit loading={busy}>{busy ? "Signing in…" : "Sign in"}</AuthSubmit>
+        </Form>
+      </AuthBody>
+    </div>
   );
 }
 

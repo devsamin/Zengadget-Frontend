@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, CreditCard, Info, Lock, ShoppingBag, Smartphone } from "lucide-react";
+import { Info, Lock, ShoppingBag } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/shared/brand-loader";
 import { Field } from "@/components/shared/field";
+import { PaymentBadge } from "@/components/shared/payment-logos";
 import { ProductImage } from "@/components/shared/product-image";
 import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
@@ -30,8 +31,6 @@ import type { Customer, DeliveryArea, PaymentMethod, ShippingInfo } from "@/type
 import { CouponForm } from "./coupon-form";
 import { PageHeading } from "./listing-views";
 import { TotalRows } from "./order-parts";
-
-const ICONS = { cod: Banknote, bkash: Smartphone, nagad: Smartphone, card: CreditCard };
 
 function CheckoutForm({ customer, only }: { customer: Customer | null; only: string | null }) {
   const router = useRouter();
@@ -179,16 +178,13 @@ function CheckoutForm({ customer, only }: { customer: Customer | null; only: str
           <legend className="sr-only">Payment method</legend>
           <h2 className="font-extrabold">2. Payment method</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {enabledPayments.map((m) => {
-              const Icon = ICONS[m];
-              return (
-                <label key={m} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border-2 p-4 has-focus-visible:ring-3 has-focus-visible:ring-ring/40", method === m ? "border-ink bg-muted" : "border-border")}>
-                  <input type="radio" name="payment" checked={method === m} onChange={() => setChosen(m)} className="size-4 accent-ink" />
-                  <Icon className="size-5 text-brand-ink" />
-                  <span className="text-sm font-semibold">{PAYMENT_LABELS[m]}</span>
-                </label>
-              );
-            })}
+            {enabledPayments.map((m) => (
+              <label key={m} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/40", method === m ? "border-ink bg-muted" : "border-border")}>
+                <input type="radio" name="payment" checked={method === m} onChange={() => setChosen(m)} className="size-4 accent-ink" />
+                <PaymentBadge method={m} />
+                <span className="text-sm font-semibold">{PAYMENT_LABELS[m]}</span>
+              </label>
+            ))}
           </div>
           {method !== "cod" && (
             <p className="mt-3 flex gap-2 rounded-xl bg-muted p-3 text-xs text-muted-foreground">

@@ -1,62 +1,69 @@
 "use client";
 
-import { Heart, PackageCheck, Zap } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Field } from "@/components/shared/field";
+import { AuthBody, AuthField, AuthSubmit } from "@/components/shared/auth-form";
 import { Form } from "@/components/shared/form";
-import { ActionButton, Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ActionButton } from "@/components/ui/button";
+import { useStoreSettings } from "@/hooks/queries/use-storefront";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/errors";
 import { run } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
 import { type Errors, focusFirstError, isBdPhone, isEmail, normalisePhone } from "@/lib/validate";
 import { authApi } from "@/services/api/auth";
+import { AuthArt } from "./auth-art";
 
-const BENEFITS = [
-  { Icon: PackageCheck, text: "Track every order in one place" },
-  { Icon: Heart, text: "Keep your wishlist and details handy" },
-  { Icon: Zap, text: "Check out in fewer taps" },
+const SLIDES = [
+  { title: "Track every order", text: "Follow each step, from packing to your door, in one place." },
+  { title: "Keep your favourites", text: "Save products to your wishlist and come back any time." },
+  { title: "Check out faster", text: "Your name, phone and address are ready when you are." },
 ];
 
-interface ShellProps {
-  title: string;
-  subtitle: string;
-  image: string;
-  headline: string;
-  children: React.ReactNode;
-}
-
-function AuthShell({ title, subtitle, image, headline, children }: ShellProps) {
+/** The coloured half: illustration and three short messages, chosen with the dots. */
+function AuthPanel() {
+  const [active, setActive] = useState(0);
+  const slide = SLIDES[active];
   return (
-    <div className="container-page py-10">
-      <div className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl border shadow-card md:grid-cols-2">
-        <div className="relative hidden min-h-[36rem] flex-col justify-end overflow-hidden bg-ink p-10 text-white md:flex">
-          <Image src={image} alt="" fill sizes="900px" className="object-cover" />
-          <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/60 to-ink/10" aria-hidden="true" />
-          <div className="relative">
-            <p className="max-w-xs text-3xl leading-tight font-extrabold tracking-tight text-balance">{headline}</p>
-            <ul className="mt-6 space-y-3 text-sm">
-              {BENEFITS.map(({ Icon, text }) => (
-                <li key={text} className="flex items-center gap-3">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 backdrop-blur">
-                    <Icon className="size-4 text-brand" />
-                  </span>
-                  {text}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-        <div className="p-6 sm:p-10">
-          <h1 className="text-2xl font-extrabold">{title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
-          {children}
-        </div>
+    <div className="hidden flex-col items-center justify-center bg-[#d3de7c] px-10 py-12 text-center text-ink md:flex">
+      <AuthArt className="w-full max-w-sm" />
+      <div className="mt-8 min-h-24" aria-live="polite">
+        <p className="text-2xl font-extrabold tracking-tight">{slide.title}</p>
+        <p className="mx-auto mt-2 max-w-72 text-sm leading-relaxed text-ink/75">{slide.text}</p>
+      </div>
+      <div className="mt-2 flex">
+        {SLIDES.map((s, i) => (
+          <button key={s.title} type="button" onClick={() => setActive(i)} aria-label={s.title} aria-current={i === active} className="grid h-6 min-w-6 cursor-pointer place-items-center px-1">
+            <span className={cn("h-2 rounded-full transition-all", i === active ? "w-6 bg-ink" : "w-2 bg-ink/30")} />
+          </button>
+        ))}
       </div>
     </div>
+  );
+}
+
+function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  return (
+    <div className="container-page py-6 sm:py-10">
+      <div className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl border shadow-card md:min-h-[42rem] md:grid-cols-2">
+        <AuthPanel />
+        <AuthBody title={title} subtitle={subtitle}>
+          {children}
+        </AuthBody>
+      </div>
+    </div>
+  );
+}
+
+function AuthLink({ text, href, label }: { text?: string; href: string; label: string }) {
+  return (
+    <p className="mt-8 text-center text-sm text-muted-foreground">
+      {text && `${text} `}
+      <Link href={href} className="font-bold text-brand-ink underline decoration-brand decoration-2 underline-offset-4 hover:decoration-brand-ink">
+        {label}
+      </Link>
+    </p>
   );
 }
 
@@ -79,6 +86,7 @@ function applyApiError<T extends Record<string, string>>(
 export function LoginView() {
   const router = useRouter();
   const { login } = useAuth();
+  const { data: settings } = useStoreSettings();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors<{ identifier: string; password: string }>>({});
@@ -86,14 +94,12 @@ export function LoginView() {
 
   return (
     <AuthShell
-      title="Welcome back"
+      title={`Welcome to ${settings?.storeName ?? "ZenGadget"}`}
       subtitle="Sign in with your email or mobile number."
-      image="/images/products/airpods-toss.jpg"
-      headline="Your gadgets, right where you left them."
     >
       <Form
         noValidate
-        className="mt-5 space-y-4"
+        className="space-y-5"
         onSubmit={async (e) => {
           const next: typeof errors = {};
           if (!isEmail(identifier) && !isBdPhone(identifier)) next.identifier = "Enter a valid email or mobile number.";
@@ -108,27 +114,18 @@ export function LoginView() {
           if (ok) router.push("/account");
         }}
       >
-        <Field label="Email or mobile" error={errors.identifier}>
-          {(p) => <Input {...p} autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />}
-        </Field>
-        <Field label="Password" error={errors.password}>
-          {(p) => <Input {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
-        </Field>
-        <div className="text-right">
-          <Link href="/forgot-password" className="text-sm font-semibold text-brand-ink hover:underline">
+        <AuthField label="Email or mobile" error={errors.identifier} autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
+        <AuthField label="Password" error={errors.password} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <div className="-mt-2 text-right">
+          <Link href="/forgot-password" className="text-xs font-semibold text-brand-ink hover:underline">
             Forgot password?
           </Link>
         </div>
-        <Button type="submit" size="lg" className="w-full" loading={busy}>
+        <AuthSubmit loading={busy}>
           {busy ? "Signing in…" : "Sign in"}
-        </Button>
+        </AuthSubmit>
       </Form>
-      <p className="mt-5 text-center text-sm text-muted-foreground">
-        New here?{" "}
-        <Link href="/register" className="font-bold text-brand-ink hover:underline">
-          Create an account
-        </Link>
-      </p>
+      <AuthLink text="New here?" href="/register" label="Create an account" />
     </AuthShell>
   );
 }
@@ -154,12 +151,10 @@ export function RegisterView() {
     <AuthShell
       title="Create your account"
       subtitle="It takes less than a minute."
-      image="/images/products/watch-wrist.jpg"
-      headline="Smart gadgets. Smarter living."
     >
       <Form
         noValidate
-        className="mt-5 space-y-4"
+        className="space-y-5"
         onSubmit={async (e) => {
           const next: typeof errors = {};
           if (form.name.trim().length < 3) next.name = "Enter your full name.";
@@ -194,31 +189,16 @@ export function RegisterView() {
           }
         }}
       >
-        <Field label="Full name" error={errors.name}>
-          {(p) => <Input {...p} autoComplete="name" {...bind("name")} />}
-        </Field>
-        <Field label="Email" error={errors.email}>
-          {(p) => <Input {...p} type="email" autoComplete="email" {...bind("email")} />}
-        </Field>
-        <Field label="Mobile number" error={errors.phone}>
-          {(p) => <Input {...p} type="tel" autoComplete="tel" {...bind("phone")} />}
-        </Field>
-        <Field label="Password" error={errors.password} hint="At least 8 characters.">
-          {(p) => <Input {...p} type="password" autoComplete="new-password" {...bind("password")} />}
-        </Field>
-        <Field label="Confirm password" error={errors.confirm}>
-          {(p) => <Input {...p} type="password" autoComplete="new-password" {...bind("confirm")} />}
-        </Field>
-        <Button type="submit" size="lg" className="w-full" loading={busy}>
+        <AuthField label="Full name" error={errors.name} autoComplete="name" {...bind("name")} />
+        <AuthField label="Email" error={errors.email} type="email" autoComplete="email" {...bind("email")} />
+        <AuthField label="Mobile number" error={errors.phone} type="tel" autoComplete="tel" {...bind("phone")} />
+        <AuthField label="Password" error={errors.password} type="password" autoComplete="new-password" {...bind("password")} />
+        <AuthField label="Confirm password" error={errors.confirm} type="password" autoComplete="new-password" {...bind("confirm")} />
+        <AuthSubmit loading={busy}>
           {busy ? "Creating account…" : "Create account"}
-        </Button>
+        </AuthSubmit>
       </Form>
-      <p className="mt-5 text-center text-sm text-muted-foreground">
-        Already registered?{" "}
-        <Link href="/login" className="font-bold text-brand-ink hover:underline">
-          Sign in
-        </Link>
-      </p>
+      <AuthLink text="Already registered?" href="/login" label="Sign in" />
     </AuthShell>
   );
 }
@@ -232,12 +212,10 @@ function VerifyEmailStep({ email, onVerified }: { email: string; onVerified: () 
     <AuthShell
       title="Verify your email"
       subtitle={`Enter the 6-digit code we sent to ${email}.`}
-      image="/images/products/watch-wrist.jpg"
-      headline="One quick step to secure your account."
     >
       <Form
         noValidate
-        className="mt-5 space-y-4"
+        className="space-y-5"
         onSubmit={async () => {
           if (!/^\d{6}$/.test(otp)) {
             setError("Enter the 6-digit code.");
@@ -250,22 +228,10 @@ function VerifyEmailStep({ email, onVerified }: { email: string; onVerified: () 
           if (ok) onVerified();
         }}
       >
-        <Field label="Verification code" error={error}>
-          {(p) => (
-            <Input
-              {...p}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="000000"
-              value={otp}
-              onChange={(ev) => setOtp(ev.target.value.replace(/\D/g, ""))}
-            />
-          )}
-        </Field>
-        <Button type="submit" size="lg" className="w-full" loading={busy}>
+        <AuthField label="Verification code" error={error} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={otp} onChange={(ev) => setOtp(ev.target.value.replace(/\D/g, ""))} />
+        <AuthSubmit loading={busy}>
           {busy ? "Verifying…" : "Verify email"}
-        </Button>
+        </AuthSubmit>
         <ActionButton
           type="button"
           onClick={() => run(() => authApi.resendVerification(email), "A new code is on its way")}
@@ -291,12 +257,10 @@ export function ForgotPasswordView() {
     <AuthShell
       title="Reset your password"
       subtitle="We'll email you a code to set a new password."
-      image="/images/products/airpods-toss.jpg"
-      headline="Back into your account in a moment."
     >
       <Form
         noValidate
-        className="mt-5 space-y-4"
+        className="space-y-5"
         onSubmit={async () => {
           if (!isEmail(email)) {
             setError("Enter a valid email address.");
@@ -307,18 +271,12 @@ export function ForgotPasswordView() {
           if (ok) setSentTo(email.trim());
         }}
       >
-        <Field label="Email" error={error}>
-          {(p) => <Input {...p} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
-        </Field>
-        <Button type="submit" size="lg" className="w-full">
+        <AuthField label="Email" error={error} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <AuthSubmit>
           Send reset code
-        </Button>
+        </AuthSubmit>
       </Form>
-      <p className="mt-5 text-center text-sm text-muted-foreground">
-        <Link href="/login" className="font-bold text-brand-ink hover:underline">
-          Back to sign in
-        </Link>
-      </p>
+      <AuthLink href="/login" label="Back to sign in" />
     </AuthShell>
   );
 }
@@ -337,12 +295,10 @@ function ResetPasswordStep({ email }: { email: string }) {
     <AuthShell
       title="Set a new password"
       subtitle={`Enter the code sent to ${email} and choose a new password.`}
-      image="/images/products/airpods-toss.jpg"
-      headline="Back into your account in a moment."
     >
       <Form
         noValidate
-        className="mt-5 space-y-4"
+        className="space-y-5"
         onSubmit={async (e) => {
           const next: typeof errors = {};
           if (!/^\d{6}$/.test(form.otp)) next.otp = "Enter the 6-digit code.";
@@ -366,20 +322,12 @@ function ResetPasswordStep({ email }: { email: string }) {
           if (ok) router.push("/login");
         }}
       >
-        <Field label="Verification code" error={errors.otp}>
-          {(p) => (
-            <Input {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={form.otp} onChange={(ev) => setForm((f) => ({ ...f, otp: ev.target.value.replace(/\D/g, "") }))} />
-          )}
-        </Field>
-        <Field label="New password" error={errors.password} hint="At least 8 characters.">
-          {(p) => <Input {...p} type="password" autoComplete="new-password" {...bind("password")} />}
-        </Field>
-        <Field label="Confirm new password" error={errors.confirm}>
-          {(p) => <Input {...p} type="password" autoComplete="new-password" {...bind("confirm")} />}
-        </Field>
-        <Button type="submit" size="lg" className="w-full" loading={busy}>
+        <AuthField label="Verification code" error={errors.otp} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={form.otp} onChange={(ev) => setForm((f) => ({ ...f, otp: ev.target.value.replace(/\D/g, "") }))} />
+        <AuthField label="New password" error={errors.password} hint="At least 8 characters." type="password" autoComplete="new-password" {...bind("password")} />
+        <AuthField label="Confirm new password" error={errors.confirm} type="password" autoComplete="new-password" {...bind("confirm")} />
+        <AuthSubmit loading={busy}>
           {busy ? "Saving…" : "Reset password"}
-        </Button>
+        </AuthSubmit>
       </Form>
     </AuthShell>
   );
