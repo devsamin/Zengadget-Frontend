@@ -24,6 +24,9 @@ npm run lint
 - API docs: http://localhost:8000/api/docs/
 - Local demo accounts come from the API's `seed_demo` command
 
+The live site reads the API address from `.env.production`; `.env.local` (your computer only) wins
+over it, and so does a value set in Vercel.
+
 The API's `CORS_ALLOWED_ORIGINS` must include the storefront's address, and its
 `FRONTEND_URL` is where shoppers return after online payment.
 
