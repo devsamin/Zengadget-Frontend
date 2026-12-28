@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Eye, Mail, MapPin, PackageSearch, Phone, Printer, ShieldCheck, UserX } from "lucide-react";
+import { Ban, Eye, Mail, MapPin, PackageSearch, Phone, Printer, ShieldCheck, UserPlus, UserX } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Confirm } from "@/components/shared/confirm-button";
@@ -15,8 +15,10 @@ import { formatDate, formatDateTime, initials, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { adminSales, type AdminCustomer, type AdminOrderRow } from "@/services/api/admin";
 import type { OrderStatus } from "@/types";
+import { useRole } from "./access";
 import { type Column, DataTable } from "./data-table";
 import { combine, Load } from "./load";
+import { InviteDialog, roleLabel } from "./staff-view";
 import { PageHeader, Panel, SelectBox, StatCard } from "./ui-kit";
 
 const orderColumns: Column<AdminOrderRow>[] = [
@@ -276,7 +278,11 @@ export function CustomerDetailAdmin({ id }: { id: string }) {
 
 function CustomerPanel({ customer, orders }: { customer: AdminCustomer; orders: AdminOrderRow[] }) {
   const act = useAdminAction();
+  const isAdmin = useRole()("admin");
+  const [inviting, setInviting] = useState(false);
   const blocked = customer.status === "blocked";
+  // Colleagues who also shop are managed under Staff accounts; the API refuses to block them here.
+  const team = customer.accountRole && customer.accountRole !== "customer" ? customer.accountRole : null;
   const setStatus = (status: AdminCustomer["status"]) =>
     act(() => adminSales.setCustomerStatus(customer.id, status), status === "blocked" ? "Customer blocked" : "Customer unblocked");
 
@@ -284,7 +290,14 @@ function CustomerPanel({ customer, orders }: { customer: AdminCustomer; orders: 
     <>
       <PageHeader title={customer.name} description={`Customer since ${formatDate(customer.joinedAt)}`}>
         <StatusBadge status={customer.status} className="self-center px-3 py-1 text-sm" />
-        {blocked ? (
+        {isAdmin && customer.accountRole === "customer" && !blocked && (
+          <Button variant="outline" className="h-10" onClick={() => setInviting(true)}>
+            <UserPlus /> Add to team
+          </Button>
+        )}
+        {team ? (
+          <span className="self-center text-sm text-muted-foreground">Team member · {roleLabel(team)}</span>
+        ) : blocked ? (
           <Button variant="outline" className="h-10" onClick={() => setStatus("active")}>
             <ShieldCheck /> Unblock
           </Button>
@@ -302,6 +315,7 @@ function CustomerPanel({ customer, orders }: { customer: AdminCustomer; orders: 
           />
         )}
       </PageHeader>
+      {inviting && <InviteDialog customer={{ email: customer.accountEmail!, name: customer.name }} onClose={() => setInviting(false)} />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Total spent" value={money(customer.totalSpent)} icon={ShieldCheck} />
         <StatCard label="Orders" value={String(customer.ordersCount)} icon={PackageSearch} />

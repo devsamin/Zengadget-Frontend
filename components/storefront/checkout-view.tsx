@@ -21,7 +21,7 @@ import { cartKeys, orderKeys } from "@/hooks/queries/keys";
 import { useSelectedCart } from "@/hooks/queries/use-cart";
 import { useStoreSettings } from "@/hooks/queries/use-storefront";
 import { useCurrentCustomer } from "@/hooks/use-store";
-import { getApiErrorMessage } from "@/lib/api/errors";
+import { ApiError, getApiErrorMessage } from "@/lib/api/errors";
 import { money } from "@/lib/format";
 import { setPlacedOrder } from "@/lib/placed-order";
 import { cn } from "@/lib/utils";
@@ -113,6 +113,12 @@ function CheckoutForm({ customer, only }: { customer: Customer | null; only: str
       }
       router.push(`/order-confirmation/${order.id}`);
     } catch (error) {
+      // An earlier try did go through, with other items: show what is left and let the next
+      // press order it. (Other errors keep the key, so a retry can never order twice.)
+      if (error instanceof ApiError && error.code === "idempotency_key_reused") {
+        idempotencyKey.current = null;
+        queryClient.invalidateQueries({ queryKey: cartKeys.all });
+      }
       toast.error(getApiErrorMessage(error, "Could not place the order."));
       setBusy(false);
     }

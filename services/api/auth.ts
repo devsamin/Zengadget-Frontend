@@ -46,6 +46,16 @@ export const authApi = {
     return apiRequest("/auth/password/reset/", { method: "POST", body: input, auth: false });
   },
 
+  /** Accept a staff invitation with the emailed code; the account then signs in with this password. */
+  acceptInvite(input: {
+    email: string;
+    otp: string;
+    newPassword: string;
+    newPasswordConfirm: string;
+  }): Promise<{ detail: string }> {
+    return apiRequest("/auth/invite/accept/", { method: "POST", body: input, auth: false });
+  },
+
   async changePassword(input: {
     currentPassword: string;
     newPassword: string;

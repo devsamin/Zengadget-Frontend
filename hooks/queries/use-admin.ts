@@ -45,6 +45,7 @@ export const useReport = (from: string, to: string) => useAdminQuery(["report", 
 export const useNotifications = () => useAdminQuery(["notifications"], adminInsights.notifications);
 export const useAdminSearch = (q: string) => useAdminQuery(["search", q], () => adminInsights.search(q), q.length >= 2);
 export const useStaff = () => useAdminQuery(["staff"], adminInsights.staff);
+export const useStaffInvitations = () => useAdminQuery(["staff-invitations"], adminInsights.staffInvitations);
 
 /** Runs a write, reports the outcome, then reloads whatever is on screen. */
 export function useAdminAction() {

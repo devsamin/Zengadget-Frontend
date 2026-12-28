@@ -137,6 +137,9 @@ export interface AdminCustomer extends Customer {
   ordersCount: number;
   totalSpent: number;
   lastOrderAt: string | null;
+  /** The login behind this profile; null for guests. */
+  accountEmail: string | null;
+  accountRole: UserRole | null;
 }
 
 interface ApiAdminReview extends Omit<Review, "id" | "productId"> {
@@ -317,8 +320,19 @@ export interface Staff {
   name: string;
   role: StaffRole;
   isActive: boolean;
+  /** Has not accepted the invitation yet. */
+  isInvited: boolean;
   lastLogin: string | null;
   dateJoined: string;
+}
+/** A customer who was offered a role and has not accepted yet. */
+export interface StaffInvitation {
+  id: number;
+  email: string;
+  name: string;
+  role: StaffRole;
+  createdAt: string;
+  expiresAt: string;
 }
 
 export const adminInsights = {
@@ -334,7 +348,10 @@ export const adminInsights = {
   search: (q: string) => apiRequest<SearchResults>("/admin/search/", { params: { q } }),
 
   staff: () => all<Staff>("/admin/staff/"),
-  inviteStaff: (input: { email: string; name: string; role: StaffRole }) =>
+  staffInvitations: () => apiRequest<StaffInvitation[]>("/admin/staff/invitations/"),
+  cancelInvitation: (id: number) => remove("/admin/staff/invitations/", String(id)),
+  /** Fails with `customer_exists` when the email belongs to a customer, unless `promoteCustomer` is set. */
+  inviteStaff: (input: { email: string; name: string; role: StaffRole; promoteCustomer?: boolean }) =>
     apiRequest("/admin/staff/", { method: "POST", body: input }),
   updateStaff: (id: string, changes: { name?: string; role?: StaffRole; isActive?: boolean }) =>
     apiRequest(`/admin/staff/${id}/`, { method: "PATCH", body: changes }),

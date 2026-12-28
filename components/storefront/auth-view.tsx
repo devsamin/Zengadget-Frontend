@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AuthBody, AuthField, AuthSubmit } from "@/components/shared/auth-form";
 import { Form } from "@/components/shared/form";
@@ -9,6 +9,7 @@ import { ActionButton } from "@/components/ui/button";
 import { useStoreSettings } from "@/hooks/queries/use-storefront";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/errors";
+import { clearTokens } from "@/lib/auth/tokens";
 import { run } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { type Errors, focusFirstError, isBdPhone, isEmail, normalisePhone } from "@/lib/validate";
@@ -329,6 +330,66 @@ function ResetPasswordStep({ email }: { email: string }) {
           {busy ? "Saving…" : "Reset password"}
         </AuthSubmit>
       </Form>
+    </AuthShell>
+  );
+}
+
+/** Where the link in a staff invitation leads: the emailed code and a password, on one page. */
+export function AcceptInviteView() {
+  const router = useRouter();
+  const invited = useSearchParams().get("email") ?? "";
+  const [form, setForm] = useState({ email: invited, otp: "", password: "", confirm: "" });
+  const [errors, setErrors] = useState<Errors<typeof form>>({});
+  const bind = (key: keyof typeof form) => ({
+    error: errors[key],
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [key]: e.target.value })),
+  });
+
+  return (
+    <AuthShell title="Join the team" subtitle="Enter the code from your invitation email and choose a password.">
+      <Form
+        noValidate
+        className="space-y-5"
+        onSubmit={async (e) => {
+          const next: typeof errors = {};
+          if (!isEmail(form.email)) next.email = "Enter a valid email address.";
+          if (!/^\d{6}$/.test(form.otp)) next.otp = "Enter the 6-digit code.";
+          if (form.password.length < 8) next.password = "Use at least 8 characters.";
+          if (form.confirm !== form.password) next.confirm = "Passwords do not match.";
+          setErrors(next);
+          if (Object.keys(next).length) return focusFirstError(e.currentTarget);
+
+          const ok = await run(
+            () =>
+              authApi.acceptInvite({
+                email: form.email.trim(),
+                otp: form.otp,
+                newPassword: form.password,
+                newPasswordConfirm: form.confirm,
+              }),
+            "Welcome to the team. Please sign in",
+          );
+          if (!ok) return;
+          clearTokens(); // whoever was signed in here: continue as the invited person
+          router.push("/admin");
+        }}
+      >
+        <AuthField label="Email" type="email" autoComplete="username" {...bind("email")} />
+        <AuthField
+          label="Invitation code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          placeholder="000000"
+          {...bind("otp")}
+          onChange={(e) => setForm((f) => ({ ...f, otp: e.target.value.replace(/\D/g, "") }))}
+        />
+        <AuthField label="New password" hint="At least 8 characters." type="password" autoComplete="new-password" {...bind("password")} />
+        <AuthField label="Confirm new password" type="password" autoComplete="new-password" {...bind("confirm")} />
+        <AuthSubmit>Accept invitation</AuthSubmit>
+      </Form>
+      <AuthLink text="Already accepted?" href="/admin" label="Sign in" />
     </AuthShell>
   );
 }
