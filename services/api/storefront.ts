@@ -6,6 +6,8 @@ import { mapBrand, mapCategory, mapProduct } from "./catalog";
 /** PublicSettings response: { settings, announcement, footer } — the public slice of
  * store settings plus the announcement bar and footer content the chrome renders. */
 export interface PublicSettings {
+  /** Is the shopping assistant switched on? Missing while the API is older than this app. */
+  assistant?: boolean;
   settings: StoreSettings;
   announcement: SiteContent["announcement"];
   footer: SiteContent["footer"];

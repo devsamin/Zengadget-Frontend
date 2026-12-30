@@ -3,6 +3,7 @@ import { CartDrawer } from "@/components/layout/cart-drawer";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
 import { SeoSync } from "@/components/layout/seo-sync";
+import { AssistantLauncher } from "@/components/assistant/assistant-launcher";
 
 export default function StoreLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -18,6 +19,7 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
       <Footer />
       <CartDrawer />
       <SeoSync />
+      <AssistantLauncher />
     </div>
   );
 }

@@ -63,7 +63,8 @@ async function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/** Sends a request with the session and guest-cart headers, renewing the session once if it expired. */
+async function send(path: string, options: RequestOptions): Promise<Response> {
   const { method = "GET", body, params, auth, cartToken, form, headers: extraHeaders, signal, _retried } = options;
 
   const headers: Record<string, string> = { ...extraHeaders };
@@ -97,11 +98,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   // Expired access token → refresh once, then replay the original request.
   if (response.status === 401 && !_retried && auth !== false && getRefreshToken()) {
     const ok = await refreshAccessToken();
-    if (ok) return apiRequest<T>(path, { ...options, _retried: true });
+    if (ok) return send(path, { ...options, _retried: true });
   }
+  return response;
+}
 
-  if (response.status === 204) return undefined as T;
-
+async function readPayload(response: Response): Promise<unknown> {
   let payload: unknown = null;
   const text = await response.text();
   if (text) {
@@ -111,9 +113,22 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       payload = text;
     }
   }
+  return payload;
+}
 
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options);
+  if (response.status === 204) return undefined as T;
+  const payload = await readPayload(response);
   if (!response.ok) throw toApiError(response.status, payload);
   return payload as T;
+}
+
+/** For answers that arrive piece by piece (server-sent events): the raw body, once it starts. */
+export async function apiStream(path: string, options: RequestOptions = {}): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
+  const response = await send(path, options);
+  if (!response.ok || !response.body) throw toApiError(response.status, await readPayload(response));
+  return response.body;
 }
 
 export { ApiError };

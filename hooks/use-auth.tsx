@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect } from "react";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { clearCartToken } from "@/lib/api/cart-token";
+import { clearChats } from "@/lib/chat-storage";
 import type { AuthUser, LoginRequest } from "@/lib/api/types";
 import { hasSession, onAuthChange } from "@/lib/auth/tokens";
 import { cartApi } from "@/services/api/cart";
@@ -48,6 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!hasSession()) {
           queryClient.setQueryData(USER_QUERY_KEY, null);
           clearCartToken();
+          clearChats();
           queryClient.removeQueries({ queryKey: cartKeys.all });
           queryClient.removeQueries({ queryKey: wishlistKeys.all });
           queryClient.removeQueries({ queryKey: [ADMIN_KEY] });
